@@ -47,10 +47,14 @@ export default function StudentForgotPasswordPage() {
     setLoading(true);
 
     try {
-      const callbackUrl = new URL(
-        "/auth/callback",
-        window.location.origin
-      );
+      const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  "https://medcraft-telehealth-academyy.vercel.app";
+
+const callbackUrl = new URL(
+  "/auth/callback",
+  siteUrl
+);
 
       callbackUrl.searchParams.set(
         "next",
