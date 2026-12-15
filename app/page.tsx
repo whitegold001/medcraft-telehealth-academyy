@@ -18,6 +18,8 @@ import {
   Globe2,
   GraduationCap,
   Mail,
+  Phone,
+  ArrowUp,
   Menu,
   MessageSquareQuote,
   Monitor,
@@ -35,6 +37,20 @@ import {
 } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/client";
+
+function InstagramIcon() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="18" cy="6" r="1" fill="currentColor" stroke="none"/></svg>;
+}
+function LinkedInIcon() {
+  return <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden="true"><path d="M5.2 8.5H2V21h3.2V8.5ZM3.6 2A1.9 1.9 0 1 0 3.6 5.8 1.9 1.9 0 0 0 3.6 2ZM21 13.8c0-3.8-2-5.6-4.7-5.6a4.1 4.1 0 0 0-3.7 2V8.5H9.4V21h3.2v-6.2c0-1.6.3-3.2 2.3-3.2s2 1.9 2 3.3V21H20.1l.9-7.2Z"/></svg>;
+}
+function YouTubeIcon() {
+  return <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden="true"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8ZM9.6 15.6V8.4l6.3 3.6-6.3 3.6Z"/></svg>;
+}
+function TikTokIcon() {
+  return <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden="true"><path d="M19.6 7.2a6.8 6.8 0 0 1-4.2-1.5v8.1a6.1 6.1 0 1 1-5.3-6.1v3.3a2.9 2.9 0 1 0 2.1 2.8V2.5h3.2c.2 2 1.8 3.7 4.2 3.9v.8Z"/></svg>;
+}
+
 
 /* =====================================================
    TYPES
@@ -181,14 +197,36 @@ const benefits = [
 ];
 
 const navigation = [
-  ["Home", "#home"],
-  ["About", "#about"],
-  ["Programmes", "#programmes"],
-  ["Our Coaches", "#coaches"],
-  ["Testimonials", "#testimonials"],
-  ["Videos", "#introduction"],
-  ["Updates", "#updates"],
-  ["Contact", "#contact"],
+  { label: "Home", href: "#home" },
+  { label: "About", href: "#about", children: [
+    { label: "About the Academy", href: "#about" },
+    { label: "Why Choose MedCraft", href: "#why-us" },
+  ] },
+  { label: "Programmes", href: "#programmes", children: [
+    { label: "Medical Virtual Assistant", href: "/programmes/medical-virtual-assistant" },
+    { label: "Medical Scribing", href: "/programmes/medical-scribing" },
+    { label: "Electronic Health Records", href: "/programmes/electronic-health-records" },
+    { label: "Revenue Cycle Management", href: "/programmes/revenue-cycle-management" },
+    { label: "Remote Patient Monitoring", href: "/programmes/remote-patient-monitoring" },
+    { label: "Healthcare Administration", href: "/programmes/healthcare-administration" },
+  ] },
+  { label: "Our Coaches", href: "#coaches" },
+  { label: "Student Stories", href: "#testimonials" },
+  { label: "Resources", href: "#introduction", children: [
+    { label: "Watch Introduction", href: "#introduction" },
+    { label: "Latest Updates", href: "#updates" },
+    { label: "FAQs", href: "#faqs" },
+  ] },
+  { label: "Contact", href: "#contact" },
+];
+
+const programmes = [
+  { title: "Medical Virtual Assistant", description: "Practical remote healthcare support, patient coordination, scheduling and administrative skills.", image: "/images/pic1.png", href: "/programmes/medical-virtual-assistant", tag: "Virtual healthcare" },
+  { title: "Medical Scribing", description: "Clinical documentation concepts, medical terminology and accurate note preparation.", image: "/images/pic2.png", href: "/programmes/medical-scribing", tag: "Clinical documentation" },
+  { title: "Electronic Health Records", description: "Digital patient record workflows, data quality and privacy practices.", image: "/images/pic3.png", href: "/programmes/electronic-health-records", tag: "Digital health" },
+  { title: "Revenue Cycle Management", description: "Healthcare billing, claims lifecycle and revenue operations.", image: "/images/pic4.png", href: "/programmes/revenue-cycle-management", tag: "Healthcare operations" },
+  { title: "Remote Patient Monitoring", description: "Remote monitoring workflows, patient engagement and care coordination.", image: "/images/pic5.png", href: "/programmes/remote-patient-monitoring", tag: "Remote care" },
+  { title: "Healthcare Administration", description: "Administrative, scheduling, organisation and communication skills.", image: "/images/pic6.png", href: "/programmes/healthcare-administration", tag: "Professional skills" },
 ];
 
 /* =====================================================
@@ -348,6 +386,7 @@ export default function HomePage() {
   const [contentLoading, setContentLoading] = useState(true);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mobileSubmenu, setMobileSubmenu] = useState<string | null>(null);
   const [selectedUpdate, setSelectedUpdate] =
     useState<SiteUpdate | null>(null);
 
@@ -356,6 +395,7 @@ export default function HomePage() {
   const [cardsPerPage, setCardsPerPage] = useState(3);
   const [newsDirection, setNewsDirection] = useState(1);
   const [newsPaused, setNewsPaused] = useState(false);
+  const [showScrollTop, setShowScrollTop] = useState(false);
 
   /* =====================================================
      LOAD SUPABASE CONTENT
@@ -532,20 +572,14 @@ export default function HomePage() {
     return () => window.removeEventListener("resize", update);
   }, []);
 
-  const newsPageCount = Math.max(
-    1,
-    Math.ceil(updates.length / cardsPerPage)
-  );
+  const newsPageCount = Math.max(1, Math.ceil(updates.length / 3));
 
   const testimonialPageCount = Math.max(
     1,
     Math.ceil(testimonials.length / cardsPerPage)
   );
 
-  const visibleNews = updates.slice(
-    newsPage * cardsPerPage,
-    newsPage * cardsPerPage + cardsPerPage
-  );
+  const visibleNews = updates.slice(newsPage * 3, newsPage * 3 + 3);
 
   const visibleTestimonials = testimonials.slice(
     testimonialPage * cardsPerPage,
@@ -616,6 +650,13 @@ export default function HomePage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedUpdate]);
 
+  useEffect(() => {
+    const updateScrollButton = () => setShowScrollTop(window.scrollY > 420);
+    updateScrollButton();
+    window.addEventListener("scroll", updateScrollButton, { passive: true });
+    return () => window.removeEventListener("scroll", updateScrollButton);
+  }, []);
+
   const slide = heroSlides[currentSlide];
 
   /* =====================================================
@@ -630,6 +671,18 @@ export default function HomePage() {
       ================================================= */}
 
       <style jsx global>{`
+        html { scroll-behavior: smooth; }
+        body { text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
+        a, button { -webkit-tap-highlight-color: transparent; }
+        button:focus-visible, a:focus-visible { outline: 3px solid rgba(18,182,174,.65); outline-offset: 4px; }
+        ::selection { background: rgba(18,182,174,.22); color: #082C8B; }
+        @media (prefers-reduced-motion: no-preference) {
+          .motion-float { animation: medcraft-float 7s ease-in-out infinite; }
+          .motion-glow { animation: medcraft-glow 5s ease-in-out infinite alternate; }
+        }
+        @keyframes medcraft-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+        @keyframes medcraft-glow { from { opacity: .45; transform: scale(.96); } to { opacity: .8; transform: scale(1.04); } }
+
         html {
           scroll-behavior: smooth;
           scroll-padding-top: 100px;
@@ -709,6 +762,96 @@ export default function HomePage() {
             transition-duration: 0.01ms !important;
           }
         }
+
+        /* MedCraft visual refresh: refined typography, surfaces and interactions */
+        :root {
+          color-scheme: light;
+          --mc-navy: #071b49;
+          --mc-blue: #123b91;
+          --mc-teal: #12b6ae;
+        }
+
+        body {
+          background: #fff;
+          color: #243247;
+          letter-spacing: -0.01em;
+        }
+
+        ::selection {
+          color: #062d4c;
+          background: rgba(18, 182, 174, 0.24);
+        }
+
+        a, button {
+          -webkit-tap-highlight-color: transparent;
+        }
+
+        a:focus-visible, button:focus-visible {
+          outline: 3px solid rgba(18, 182, 174, 0.75);
+          outline-offset: 3px;
+        }
+
+        section[id] {
+          scroll-margin-top: 96px;
+        }
+
+        header {
+          box-shadow: 0 8px 32px rgba(7, 27, 73, 0.07) !important;
+        }
+
+        #programmes {
+          background-image: radial-gradient(circle at 8% 12%, rgba(18,182,174,.09), transparent 27%), radial-gradient(circle at 92% 86%, rgba(18,59,145,.07), transparent 28%);
+        }
+
+        #programmes article {
+          border-color: rgba(148, 163, 184, .18) !important;
+          border-radius: 26px !important;
+          box-shadow: 0 12px 36px rgba(7, 27, 73, .055) !important;
+        }
+
+        #programmes article:hover {
+          border-color: rgba(18, 182, 174, .38) !important;
+          box-shadow: 0 24px 55px rgba(7, 27, 73, .13) !important;
+        }
+
+        #programmes article > div:last-child {
+          padding: 1.65rem;
+        }
+
+        #programmes article h3 {
+          letter-spacing: -.035em;
+          line-height: 1.2;
+        }
+
+        #programmes article a {
+          text-decoration: none;
+        }
+
+        #programmes article a:hover {
+          color: #087e8b;
+        }
+
+        #programmes article img {
+          object-position: center;
+        }
+
+        #about, #why-us, #coaches, #updates, #testimonials {
+          background-image: linear-gradient(135deg, rgba(239,248,250,.72), rgba(255,255,255,.96));
+        }
+
+        footer {
+          background-image: radial-gradient(circle at 85% 15%, rgba(18,182,174,.13), transparent 28%);
+        }
+
+        @media (max-width: 640px) {
+          #home h1 {
+            font-size: clamp(2.35rem, 11vw, 3.5rem);
+            line-height: 1.04;
+          }
+          #programmes article > div:first-child {
+            height: 220px;
+          }
+        }
       `}</style>
 
       {/* =================================================
@@ -748,17 +891,17 @@ export default function HomePage() {
             />
           </Link>
 
-          <nav className="hidden items-center gap-5 lg:flex xl:gap-6">
-            {navigation.map(([label, href]) => (
-              <a
-                key={label}
-                href={href}
-                className="group relative py-3 text-[12px] font-bold text-slate-600 transition hover:text-[#082C8B]"
-              >
-                {label}
-
-                <span className="absolute bottom-1 left-0 h-0.5 w-0 rounded-full bg-[#12B6AE] transition-all duration-300 group-hover:w-full" />
-              </a>
+          <nav className="hidden items-center gap-4 lg:flex xl:gap-5">
+            {navigation.map((item) => (
+              <div key={item.label} className="group relative">
+                <a href={item.href} className="inline-flex items-center gap-1.5 py-4 text-[12px] font-bold text-slate-600 transition hover:text-[#082C8B]">
+                  {item.label}
+                  {item.children && <ChevronRight size={13} className="rotate-90 transition group-hover:rotate-[270deg]" />}
+                </a>
+                {item.children && <div className="invisible absolute left-0 top-full z-50 min-w-[245px] translate-y-2 rounded-2xl border border-slate-100 bg-white p-2 opacity-0 shadow-[0_20px_55px_rgba(8,44,139,.16)] transition-all duration-200 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
+                  {item.children.map((child) => <a key={child.label} href={child.href} className="block rounded-xl px-4 py-3 text-xs font-semibold text-slate-600 transition hover:bg-teal-50 hover:text-[#082C8B]">{child.label}</a>)}
+                </div>}
+              </div>
             ))}
           </nav>
 
@@ -802,15 +945,14 @@ export default function HomePage() {
               className="overflow-hidden border-t border-slate-100 bg-white lg:hidden"
             >
               <div className="mx-auto flex max-w-7xl flex-col gap-1 px-5 py-5">
-                {navigation.map(([label, href]) => (
-                  <a
-                    key={label}
-                    href={href}
-                    onClick={() => setMenuOpen(false)}
-                    className="rounded-xl px-4 py-3.5 text-sm font-bold text-slate-700 transition hover:bg-teal-50 hover:text-[#082C8B]"
-                  >
-                    {label}
-                  </a>
+                {navigation.map((item) => (
+                  <div key={item.label} className="rounded-xl">
+                    <div className="flex items-center">
+                      <a href={item.href} onClick={() => !item.children && setMenuOpen(false)} className="flex-1 rounded-xl px-4 py-3.5 text-sm font-bold text-slate-700 transition hover:bg-teal-50 hover:text-[#082C8B]">{item.label}</a>
+                      {item.children && <button type="button" aria-label={`Toggle ${item.label} submenu`} aria-expanded={mobileSubmenu === item.label} onClick={() => setMobileSubmenu(mobileSubmenu === item.label ? null : item.label)} className="rounded-lg p-3 text-[#082C8B]"><ChevronRight size={17} className={mobileSubmenu === item.label ? "rotate-90" : ""} /></button>}
+                    </div>
+                    {item.children && mobileSubmenu === item.label && <div className="mb-2 ml-4 border-l-2 border-teal-100 pl-3">{item.children.map((child) => <a key={child.label} href={child.href} onClick={() => setMenuOpen(false)} className="block rounded-lg px-3 py-2.5 text-xs font-medium text-slate-500 hover:bg-teal-50 hover:text-[#082C8B]">{child.label}</a>)}</div>}
+                  </div>
                 ))}
 
                 <Link
@@ -1204,128 +1346,39 @@ export default function HomePage() {
       {/* =================================================
           PROGRAMMES
       ================================================= */}
-
-      <section
-        id="programmes"
-        className="relative overflow-hidden bg-[#F5F8F7] py-24 sm:py-32"
-      >
-        <div className="pointer-events-none absolute -left-32 top-20 h-80 w-80 rounded-full bg-teal-100/60 blur-3xl" />
-        <div className="pointer-events-none absolute -right-32 bottom-10 h-96 w-96 rounded-full bg-blue-100/70 blur-3xl" />
-
-        <div className="relative mx-auto max-w-7xl px-5 lg:px-8">
-          <SectionHeading
-            eyebrow="Explore Our Programmes"
-            title="Build Skills for the Future of Healthcare"
-            description="Explore practical learning pathways designed to help you contribute confidently to modern virtual healthcare teams."
-          />
-
-          <div className="grid gap-7 sm:grid-cols-2 xl:grid-cols-3">
-            {[
-              {
-                title: "Medical Virtual Assistant",
-                description: "Practical remote healthcare support and patient coordination skills.",
-                href: "/programmes/medical-virtual-assistant",
-                number: "01",
-                position: "0% 0%",
-                tag: "Patient Support",
-              },
-              {
-                title: "Medical Scribing",
-                description: "Clinical documentation concepts, terminology and note preparation.",
-                href: "/programmes/medical-scribing",
-                number: "02",
-                position: "50% 0%",
-                tag: "Clinical Documentation",
-              },
-              {
-                title: "Electronic Health Records",
-                description: "Digital patient record workflows, data quality and privacy.",
-                href: "/programmes/electronic-health-records",
-                number: "03",
-                position: "100% 0%",
-                tag: "Digital Health Records",
-              },
-              {
-                title: "Revenue Cycle Management",
-                description: "Healthcare billing, claims lifecycle and revenue operations.",
-                href: "/programmes/revenue-cycle-management",
-                number: "04",
-                position: "0% 100%",
-                tag: "Healthcare Operations",
-              },
-              {
-                title: "Remote Patient Monitoring",
-                description: "Remote monitoring workflows and patient coordination.",
-                href: "/programmes/remote-patient-monitoring",
-                number: "05",
-                position: "50% 100%",
-                tag: "Connected Care",
-              },
-              {
-                title: "Healthcare Administration",
-                description: "Administrative, scheduling and communication skills.",
-                href: "/programmes/healthcare-administration",
-                number: "06",
-                position: "100% 100%",
-                tag: "Practice Administration",
-              },
-            ].map((programme) => (
-              <article
-                key={programme.number}
-                className="group overflow-hidden rounded-[26px] border border-white bg-white shadow-[0_16px_55px_rgba(8,44,139,.08)] transition duration-500 hover:-translate-y-2 hover:shadow-[0_28px_75px_rgba(8,44,139,.16)]"
-              >
-                <Link href={programme.href} className="block">
-                  <div className="relative h-60 overflow-hidden bg-[#DCEAE8]">
-                    <div
-                      role="img"
-                      aria-label={`${programme.title} training photograph`}
-                      className="absolute inset-0 transition duration-700 group-hover:scale-105"
-                      style={{
-                        backgroundImage: "url('/images/medcraft-programmes-grid.png')",
-                        backgroundSize: "300% 200%",
-                        backgroundPosition: programme.position,
-                        backgroundRepeat: "no-repeat",
-                      }}
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#061B50]/75 via-transparent to-black/5" />
-                    <span className="absolute left-5 top-5 rounded-full border border-white/40 bg-white/90 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#082C8B] shadow-sm">
-                      {programme.tag}
-                    </span>
-                    <span className="absolute bottom-5 right-5 text-4xl font-black tracking-tight text-white/80">
-                      {programme.number}
-                    </span>
-                  </div>
-
-                  <div className="p-7">
-                    <div className="mb-4 h-1 w-10 rounded-full bg-[#12B6AE] transition-all duration-300 group-hover:w-16" />
-                    <h3 className="text-xl font-black leading-snug text-[#082C8B] transition group-hover:text-[#0B9E99]">
-                      {programme.title}
-                    </h3>
-                    <p className="mt-3 min-h-[56px] text-sm leading-7 text-slate-500">
-                      {programme.description}
-                    </p>
-                    <span className="mt-6 inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.12em] text-[#0B9E99]">
-                      Explore programme
-                      <ArrowRight size={16} className="transition group-hover:translate-x-1" />
-                    </span>
-                  </div>
-                </Link>
+      <section id="programmes" className="relative overflow-hidden bg-[#F4F9FC] py-24 sm:py-32">
+        <div className="mx-auto max-w-7xl px-5 lg:px-8">
+          <SectionHeading eyebrow="Academic Programmes" title="Build Skills for the Future of Virtual Healthcare" description="Explore practical learning pathways designed to prepare you for opportunities across digital healthcare and remote clinical support." />
+          <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
+            {programmes.map((programme, index) => (
+              <article key={programme.title} className="group overflow-hidden rounded-[25px] border border-slate-100 bg-white shadow-[0_14px_45px_rgba(8,44,139,.07)] transition duration-500 hover:-translate-y-2 hover:shadow-[0_24px_60px_rgba(8,44,139,.14)]">
+                <div className="relative h-[235px] overflow-hidden bg-gradient-to-br from-[#DDF3F4] via-[#E8F4F7] to-[#DCE7FA]">
+                  {index === 4 && (
+                    <div data-rpm-fallback className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#E0F7F5] via-[#E8F4F7] to-[#DCE7FA] text-center">
+                      <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-white/90 text-4xl shadow-lg" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" className="h-11 w-11" fill="none" stroke="#087E8B" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M3 12h3l2-5 4 10 2-5h7" />
+                          <path d="M12 21s-8-4.5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.5-8 11-8 11Z" opacity=".28" />
+                        </svg>
+                      </div>
+                      <span className="text-xs font-extrabold uppercase tracking-[.18em] text-[#087E8B]">Remote Patient Monitoring</span>
+                      <span className="text-[11px] font-medium text-slate-500">Digital care • Patient monitoring • Coordination</span>
+                    </div>
+                  )}
+                  <img src={programme.image} alt={`${programme.title} programme`} loading={index === 4 ? "eager" : "lazy"} fetchPriority={index === 4 ? "high" : "auto"} decoding="async" className="relative z-[1] h-full w-full object-cover transition duration-700 group-hover:scale-105" onLoad={(event) => { if (index === 4) { const fallback = event.currentTarget.parentElement?.querySelector("[data-rpm-fallback]"); fallback?.classList.add("hidden"); } }} onError={(event) => { event.currentTarget.hidden = true; }} />
+                  <div className="absolute inset-0 z-[2] bg-gradient-to-t from-[#061B50]/65 via-transparent to-transparent pointer-events-none" />
+                  <span className="absolute bottom-4 left-4 rounded-full border border-white/25 bg-[#061B50]/75 px-3 py-2 text-[9px] font-extrabold uppercase tracking-[.16em] text-white backdrop-blur">{programme.tag}</span>
+                  <span className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-xs font-black text-[#082C8B]">0{index + 1}</span>
+                </div>
+                <div className="p-7">
+                  <h3 className="text-xl font-black text-[#082C8B]">{programme.title}</h3>
+                  <p className="mt-3 min-h-[84px] text-sm leading-7 text-slate-500">{programme.description}</p>
+                  <Link href={programme.href} className="mt-5 inline-flex items-center gap-2 text-sm font-extrabold text-[#0B9E99] transition group-hover:gap-3">Explore programme <ArrowRight size={16} /></Link>
+                </div>
               </article>
             ))}
           </div>
-
-          <div className="mt-12 flex flex-col items-center justify-between gap-5 rounded-3xl bg-[#082C8B] px-7 py-8 text-center shadow-xl shadow-blue-900/10 sm:flex-row sm:px-10 sm:text-left">
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-teal-200">Ready to take the next step?</p>
-              <h3 className="mt-2 text-xl font-black text-white sm:text-2xl">Start building your virtual healthcare career.</h3>
-            </div>
-            <Link
-              href="/register"
-              className="inline-flex shrink-0 items-center gap-3 rounded-xl bg-[#12B6AE] px-6 py-4 text-sm font-extrabold text-[#062D4C] transition hover:-translate-y-1 hover:bg-white"
-            >
-              Register Now <ArrowRight size={17} />
-            </Link>
-          </div>
+          <div className="mt-12 text-center"><Link href="/register" className="inline-flex items-center gap-3 rounded-xl bg-[#082C8B] px-8 py-4 text-sm font-extrabold text-white shadow-lg transition hover:-translate-y-1 hover:bg-[#12B6AE] hover:text-[#062D4C]">Enrol in a Programme <ArrowRight size={17} /></Link></div>
         </div>
       </section>
 
@@ -1731,66 +1784,53 @@ export default function HomePage() {
       {/* =================================================
           NEWS AND ANNOUNCEMENTS
       ================================================= */}
+      <section id="updates" className="relative overflow-hidden bg-[#F4F8FC] py-20 sm:py-28">
+        <div className="pointer-events-none absolute -right-32 top-0 h-96 w-96 rounded-full bg-[#12B6AE]/10 blur-3xl" />
+        <div className="pointer-events-none absolute -left-40 bottom-0 h-96 w-96 rounded-full bg-[#082C8B]/[0.06] blur-3xl" />
 
-      <section
-        id="updates"
-        className="relative overflow-hidden bg-[#F5F9FC] py-24 sm:py-32"
-      >
-        <div className="mx-auto max-w-7xl px-5 lg:px-8">
-
-          <div className="mb-12 flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
-
-            <div>
-              <div className="mb-5 inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#12B6AE]">
-                <CalendarDays size={17} />
-                News & Announcements
+        <div className="relative mx-auto max-w-7xl px-5 lg:px-8">
+          <div className="mb-10 flex flex-col justify-between gap-7 md:mb-12 md:flex-row md:items-end">
+            <div className="max-w-2xl">
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#12B6AE]/20 bg-white px-4 py-2 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#078C89] shadow-sm">
+                <span className="h-2 w-2 rounded-full bg-[#12B6AE]" />
+                MedCraft newsroom
               </div>
-
-              <h2 className="text-3xl font-black text-[#082C8B] sm:text-4xl lg:text-5xl">
-                Latest from MedCraft
+              <h2 className="text-4xl font-black leading-[1.08] tracking-tight text-[#082C8B] sm:text-5xl lg:text-[3.5rem]">
+                News, stories &amp;
+                <span className="block text-[#12A9A2]">academy updates.</span>
               </h2>
-
-              <p className="mt-4 max-w-xl text-sm leading-7 text-slate-500">
-                Academy news, cohort notices, learning updates and
-                important announcements.
+              <p className="mt-5 max-w-xl text-sm leading-8 text-slate-500 sm:text-base">
+                Explore the latest announcements, learner achievements,
+                programme updates and opportunities from MedCraft.
               </p>
             </div>
 
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-semibold text-slate-400">
-                {contentLoading
-                  ? "Updating news..."
-                  : `${updates.length} published updates`}
-              </span>
-
+            <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-[0_10px_35px_rgba(8,44,139,.06)]">
+              <div className="px-2">
+                <p className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-slate-400">Latest updates</p>
+                <p className="mt-1 text-sm font-bold text-[#082C8B]">
+                  {contentLoading ? "Loading stories…" : `${updates.length} ${updates.length === 1 ? "story" : "stories"} published`}
+                </p>
+              </div>
               {newsPageCount > 1 && (
-                <>
+                <div className="flex gap-2">
                   <button
                     type="button"
-                    aria-label="Previous news"
-                    onClick={() => {
-                      setNewsDirection(-1);
-                      setNewsPage(
-                        (page) => (page - 1 + newsPageCount) % newsPageCount
-                      );
-                    }}
-                    className="rounded-full border border-slate-200 bg-white p-3 text-[#082C8B] transition hover:border-[#12B6AE]"
+                    aria-label="Previous news stories"
+                    onClick={() => { setNewsDirection(-1); setNewsPage((page) => (page - 1 + newsPageCount) % newsPageCount); }}
+                    className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 text-[#082C8B] transition hover:border-[#12B6AE] hover:bg-teal-50"
                   >
                     <ChevronLeft size={19} />
                   </button>
-
                   <button
                     type="button"
-                    aria-label="Next news"
-                    onClick={() => {
-                      setNewsDirection(1);
-                      setNewsPage((page) => (page + 1) % newsPageCount);
-                    }}
-                    className="rounded-full border border-slate-200 bg-white p-3 text-[#082C8B] transition hover:border-[#12B6AE]"
+                    aria-label="Next news stories"
+                    onClick={() => { setNewsDirection(1); setNewsPage((page) => (page + 1) % newsPageCount); }}
+                    className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#082C8B] text-white transition hover:-translate-y-0.5 hover:bg-[#12A9A2]"
                   >
                     <ChevronRight size={19} />
                   </button>
-                </>
+                </div>
               )}
             </div>
           </div>
@@ -1801,131 +1841,108 @@ export default function HomePage() {
               onMouseLeave={() => setNewsPaused(false)}
               onFocusCapture={() => setNewsPaused(true)}
               onBlurCapture={(event) => {
-                if (
-                  !event.currentTarget.contains(
-                    event.relatedTarget as Node | null
-                  )
-                ) {
-                  setNewsPaused(false);
-                }
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setNewsPaused(false);
               }}
             >
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
-                  key={`news-${newsPage}-${cardsPerPage}`}
-                  initial={{
-                    opacity: 0,
-                    x: newsDirection > 0 ? 25 : -25,
-                  }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{
-                    opacity: 0,
-                    x: newsDirection > 0 ? -25 : 25,
-                  }}
-                  transition={{ duration: 0.35 }}
-                  className="grid items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3"
+                  key={`news-slide-${newsPage}`}
+                  initial={{ opacity: 0, y: 18 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -14 }}
+                  transition={{ duration: 0.35, ease: "easeOut" }}
+                  className="grid gap-5 lg:grid-cols-12"
                 >
-                  {visibleNews.map((item) => (
-                    <article
-                      key={item.id}
-                      className="group flex min-h-[410px] flex-col overflow-hidden rounded-3xl border border-white bg-white shadow-[0_15px_45px_rgba(8,44,139,.06)] transition duration-500 hover:-translate-y-2 hover:shadow-[0_25px_60px_rgba(8,44,139,.13)]"
-                    >
-                      {item.media_url ? (
-                        <div className="relative h-52 shrink-0 overflow-hidden bg-slate-100">
-                          <img
-                            src={item.media_url}
-                            alt={item.title || "MedCraft update"}
-                            loading="lazy"
-                            className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-                          />
-
-                          <div className="absolute inset-0 bg-gradient-to-t from-[#061B50]/40 to-transparent" />
-
-                          <span className="absolute bottom-4 left-4 rounded-full border border-white/20 bg-[#061B50]/70 px-4 py-2 text-[10px] font-extrabold uppercase tracking-widest text-white backdrop-blur">
-                            {item.category || "Academy News"}
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="relative flex h-44 shrink-0 items-end overflow-hidden bg-gradient-to-br from-[#061B50] via-[#082C8B] to-[#0D777D] p-6">
-                          <div className="absolute -right-8 -top-16 h-48 w-48 rounded-full border-[24px] border-white/10" />
-
-                          <span className="relative rounded-full border border-white/20 bg-white/10 px-4 py-2 text-[10px] font-extrabold uppercase tracking-widest text-teal-100">
-                            {item.category || "Academy News"}
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="flex flex-1 flex-col p-6">
-                        <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-400">
-                          <CalendarDays size={14} />
-                          {formatDate(item.created_at)}
-                        </div>
-
-                        <h3 className="mt-4 line-clamp-2 min-h-[3.5rem] text-lg font-black leading-7 text-[#082C8B]">
-                          {item.title || "MedCraft Update"}
+                  {visibleNews[0] && (
+                    <article className="group flex min-h-[450px] flex-col overflow-hidden rounded-[1.75rem] border border-slate-200/80 bg-white shadow-[0_18px_55px_rgba(8,44,139,.08)] transition duration-500 hover:-translate-y-1 hover:shadow-[0_26px_65px_rgba(8,44,139,.14)] lg:col-span-7">
+                      <div className="relative min-h-[230px] flex-1 overflow-hidden bg-gradient-to-br from-[#082C8B] via-[#0C547C] to-[#12B6AE]">
+                        {visibleNews[0].media_url ? (
+                          <img src={visibleNews[0].media_url} alt={visibleNews[0].title || "MedCraft academy news"} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-[1.04]" />
+                        ) : (
+                          <div className="absolute inset-0 flex items-center justify-center">
+                            <div className="absolute -right-12 -top-20 h-72 w-72 rounded-full border-[35px] border-white/10" />
+                            <div className="absolute -bottom-24 -left-12 h-64 w-64 rounded-full bg-[#12B6AE]/25 blur-2xl" />
+                            <BookOpen size={58} className="relative text-white/85" strokeWidth={1.3} />
+                          </div>
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#061B50]/75 via-transparent to-[#061B50]/10" />
+                        <span className="absolute left-5 top-5 rounded-full border border-white/25 bg-[#061B50]/60 px-3.5 py-2 text-[9px] font-extrabold uppercase tracking-[0.15em] text-white backdrop-blur-md">
+                          {visibleNews[0].category || "Featured news"}
+                        </span>
+                        <span className="absolute bottom-5 left-5 text-[10px] font-bold uppercase tracking-[0.17em] text-white/80">
+                          Featured story · {formatDate(visibleNews[0].created_at)}
+                        </span>
+                      </div>
+                      <div className="p-6 sm:p-8">
+                        <h3 className="text-2xl font-black leading-tight tracking-tight text-[#082C8B] transition-colors group-hover:text-[#0A9692] sm:text-3xl">
+                          {visibleNews[0].title || "MedCraft Update"}
                         </h3>
-
-                        <p className="mt-3 line-clamp-3 flex-1 whitespace-pre-line text-sm leading-7 text-slate-500">
-                          {item.content}
+                        <p className="mt-3 line-clamp-3 whitespace-pre-line text-sm leading-7 text-slate-500">
+                          {visibleNews[0].content || "Discover the latest news and announcements from MedCraft Telehealth Academy."}
                         </p>
-
-                        <button
-                          type="button"
-                          onClick={() => setSelectedUpdate(item)}
-                          className="mt-6 flex items-center justify-between border-t border-slate-100 pt-5 text-sm font-extrabold text-[#082C8B] transition hover:text-[#12B6AE]"
-                        >
-                          Read Full Update
-
-                          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-teal-50 transition group-hover:bg-[#12B6AE] group-hover:text-white">
-                            <ArrowRight size={16} />
-                          </span>
+                        <button type="button" onClick={() => setSelectedUpdate(visibleNews[0])} className="mt-6 inline-flex items-center gap-3 text-sm font-extrabold text-[#082C8B] transition hover:text-[#0A9692]">
+                          Read full story <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E8F8F7] transition group-hover:bg-[#12B6AE] group-hover:text-white"><ArrowRight size={16} /></span>
                         </button>
                       </div>
                     </article>
-                  ))}
+                  )}
+
+                  <div className="flex flex-col gap-5 lg:col-span-5">
+                    {visibleNews.slice(1).map((item) => (
+                      <article key={item.id} className="group flex min-h-[205px] flex-1 flex-col overflow-hidden rounded-[1.5rem] border border-slate-200/80 bg-white shadow-[0_14px_40px_rgba(8,44,139,.06)] transition duration-500 hover:-translate-y-1 hover:shadow-[0_22px_50px_rgba(8,44,139,.12)] sm:flex-row">
+                        <div className="relative h-44 shrink-0 overflow-hidden bg-gradient-to-br from-[#082C8B] to-[#12B6AE] sm:h-auto sm:w-[38%]">
+                          {item.media_url ? (
+                            <img src={item.media_url} alt={item.title || "MedCraft update"} loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />
+                          ) : (
+                            <div className="flex h-full min-h-[150px] items-center justify-center text-white/85"><BookOpen size={35} strokeWidth={1.4} /></div>
+                          )}
+                          <div className="absolute inset-0 bg-gradient-to-t from-[#061B50]/35 to-transparent" />
+                        </div>
+                        <div className="flex min-w-0 flex-1 flex-col justify-center p-5 sm:p-6">
+                          <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                            <CalendarDays size={13} className="text-[#12B6AE]" />
+                            {formatDate(item.created_at)}
+                          </div>
+                          <h3 className="mt-3 line-clamp-2 text-lg font-black leading-snug text-[#082C8B] transition-colors group-hover:text-[#0A9692]">
+                            {item.title || "MedCraft Update"}
+                          </h3>
+                          <p className="mt-2 line-clamp-2 text-xs leading-6 text-slate-500">
+                            {item.content || "Read the latest from MedCraft Telehealth Academy."}
+                          </p>
+                          <button type="button" onClick={() => setSelectedUpdate(item)} className="mt-4 inline-flex items-center gap-2 self-start text-xs font-extrabold text-[#078C89] transition hover:gap-3">
+                            Read story <ArrowRight size={14} />
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                    {visibleNews.length === 1 && (
+                      <div className="flex flex-1 flex-col justify-center rounded-[1.5rem] border border-dashed border-[#12B6AE]/40 bg-white/70 p-8 text-center">
+                        <Sparkles size={28} className="mx-auto text-[#12A9A2]" />
+                        <p className="mt-3 text-sm font-bold text-[#082C8B]">More academy stories coming soon</p>
+                        <p className="mt-1 text-xs leading-6 text-slate-500">Check back for new announcements and learner highlights.</p>
+                      </div>
+                    )}
+                  </div>
                 </motion.div>
               </AnimatePresence>
 
               {newsPageCount > 1 && (
-                <div className="mt-9 flex justify-center gap-2">
-                  {Array.from({ length: newsPageCount }).map(
-                    (_, index) => (
-                      <button
-                        key={index}
-                        type="button"
-                        aria-label={`Show news page ${index + 1}`}
-                        onClick={() => {
-                          setNewsDirection(index >= newsPage ? 1 : -1);
-                          setNewsPage(index);
-                        }}
-                        className={`h-2.5 rounded-full transition-all ${
-                          newsPage === index
-                            ? "w-9 bg-[#12B6AE]"
-                            : "w-2.5 bg-slate-300"
-                        }`}
-                      />
-                    )
-                  )}
+                <div className="mt-8 flex flex-col items-center justify-between gap-4 sm:flex-row">
+                  <p className="text-xs font-semibold text-slate-400">Stories update automatically · Hover to pause</p>
+                  <div className="flex items-center gap-2">
+                    {Array.from({ length: newsPageCount }).map((_, index) => (
+                      <button key={index} type="button" aria-label={`Show news slide ${index + 1}`} aria-current={newsPage === index ? "page" : undefined} onClick={() => { setNewsDirection(index >= newsPage ? 1 : -1); setNewsPage(index); }} className={`h-2.5 rounded-full transition-all duration-300 ${newsPage === index ? "w-9 bg-[#12A9A2]" : "w-2.5 bg-slate-300 hover:bg-slate-400"}`} />
+                    ))}
+                    <span className="ml-2 text-xs font-bold tabular-nums text-[#082C8B]">{String(newsPage + 1).padStart(2, "0")} / {String(newsPageCount).padStart(2, "0")}</span>
+                  </div>
                 </div>
               )}
             </div>
           ) : (
-            <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
-              <BookOpen
-                size={36}
-                className="mx-auto text-slate-300"
-              />
-
-              <h3 className="mt-4 font-bold text-[#082C8B]">
-                {contentLoading
-                  ? "Loading academy news..."
-                  : "New academy updates will appear here."}
-              </h3>
-
-              <p className="mt-3 text-sm text-slate-500">
-                Published announcements and academy stories will
-                appear in this section.
-              </p>
+            <div className="rounded-[1.75rem] border border-slate-200 bg-white px-6 py-16 text-center shadow-sm">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-teal-50 text-[#12A9A2]"><BookOpen size={30} /></div>
+              <h3 className="mt-5 text-xl font-black text-[#082C8B]">{contentLoading ? "Loading academy news…" : "Good things are on the way."}</h3>
+              <p className="mx-auto mt-3 max-w-md text-sm leading-7 text-slate-500">{contentLoading ? "Please wait while we bring you the latest from MedCraft." : "Published announcements, academy stories and important updates will appear here."}</p>
             </div>
           )}
         </div>
@@ -2017,6 +2034,30 @@ export default function HomePage() {
       </AnimatePresence>
 
       {/* =================================================
+          FREQUENTLY ASKED QUESTIONS
+      ================================================= */}
+      <section id="faqs" className="bg-white py-24 sm:py-28">
+        <div className="mx-auto max-w-5xl px-5 lg:px-8">
+          <SectionHeading eyebrow="Need to Know" title="Frequently Asked Questions" description="Helpful answers to common questions about learning with MedCraft Telehealth Academy." />
+          <div className="space-y-4">
+            {[
+              ["Do I need a medical or healthcare background to enrol?", "No. Many of our learning pathways are suitable for beginners and people transitioning from other professional backgrounds. A willingness to learn and practise is important."],
+              ["Are the programmes delivered online?", "Yes. MedCraft provides online learning, allowing learners to participate remotely. Programme-specific schedules and delivery details are shared during registration."],
+              ["Will I receive practical training?", "Our training approach includes practical activities, guided exercises and learning materials designed to help you understand real healthcare support workflows."],
+              ["Will I receive a certificate after completing a programme?", "Certificate and completion requirements depend on the programme. The academy shares the applicable requirements and details with enrolled learners."],
+              ["Can I join if I am outside Nigeria?", "Yes. Online learning makes the academy accessible to learners in different locations, subject to programme schedules and connectivity requirements."],
+              ["How do I register for the next cohort?", "Use the Register Now or Enrol buttons on this website to visit the registration page. You can also contact the academy by email for assistance."],
+            ].map(([question, answer], index) => (
+              <details key={question} className="group rounded-2xl border border-slate-200 bg-[#F8FBFD] p-5 open:border-teal-200 open:bg-white open:shadow-[0_12px_35px_rgba(8,44,139,.07)] sm:p-6">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-5 text-left text-sm font-extrabold text-[#082C8B]"><span className="flex items-start gap-4"><span className="text-xs font-black text-[#12B6AE]">0{index + 1}</span>{question}</span><ChevronRight size={18} className="shrink-0 text-[#12B6AE] transition group-open:rotate-90" /></summary>
+                <p className="mt-5 border-t border-slate-100 pt-4 pl-9 text-sm leading-8 text-slate-600">{answer}</p>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* =================================================
           FINAL CALL TO ACTION
       ================================================= */}
 
@@ -2074,6 +2115,24 @@ export default function HomePage() {
         </div>
       </section>
 
+      <AnimatePresence>
+        {showScrollTop && (
+          <motion.button
+            type="button"
+            aria-label="Scroll back to top"
+            title="Back to top"
+            initial={{ opacity: 0, y: 18, scale: 0.85 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 18, scale: 0.85 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            className="fixed bottom-6 right-5 z-[90] flex h-12 w-12 items-center justify-center rounded-full bg-[#082C8B] text-white shadow-[0_12px_35px_rgba(8,44,139,.3)] transition hover:-translate-y-1 hover:bg-[#12A9A2] focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-[#12B6AE] sm:bottom-8 sm:right-8 sm:h-14 sm:w-14"
+          >
+            <ArrowUp size={21} />
+          </motion.button>
+        )}
+      </AnimatePresence>
+
       {/* =================================================
           FOOTER
       ================================================= */}
@@ -2127,6 +2186,9 @@ export default function HomePage() {
               <a href="#updates" className="block transition hover:text-[#12B6AE]">
                 Latest Updates
               </a>
+              <a href="#faqs" className="block transition hover:text-[#12B6AE]">
+                Frequently Asked Questions
+              </a>
             </div>
           </div>
 
@@ -2170,22 +2232,24 @@ export default function HomePage() {
 
             <a
               href="mailto:medcraft.telehealthacademy@gmail.com"
-              className="break-all text-sm text-blue-200 transition hover:text-[#12B6AE]"
+              className="inline-flex items-center gap-2 break-all text-sm text-blue-200 transition hover:text-[#12B6AE]"
             >
+              <Mail size={16} className="shrink-0" />
               medcraft.telehealthacademy@gmail.com
             </a>
 
-            <div className="mt-7 flex flex-wrap gap-3">
+            <a
+              href="https://wa.me/2349119213075"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#B8F7E9] transition hover:text-white"
+              aria-label="Chat with MedCraft on WhatsApp at +234 911 921 3075"
+            >
+              <Phone size={16} className="shrink-0" />
+              WhatsApp: +234 911 921 3075
+            </a>
 
-              <a
-                href="https://www.instagram.com/medcraft_academy/"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Instagram MedCraft Academy"
-                className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xs font-extrabold transition hover:-translate-y-1 hover:bg-[#12B6AE]"
-              >
-                IG
-              </a>
+            <div className="mt-7 flex flex-wrap gap-3">
 
               <a
                 href="https://www.instagram.com/medcraft_telehealth_academy/"
@@ -2194,7 +2258,7 @@ export default function HomePage() {
                 aria-label="Instagram MedCraft Telehealth Academy"
                 className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xs font-extrabold transition hover:-translate-y-1 hover:bg-[#12B6AE]"
               >
-                IG2
+                <InstagramIcon />
               </a>
 
               <a
@@ -2204,7 +2268,7 @@ export default function HomePage() {
                 aria-label="TikTok"
                 className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xs font-extrabold transition hover:-translate-y-1 hover:bg-[#12B6AE]"
               >
-                TT
+                <TikTokIcon />
               </a>
 
               <a
@@ -2214,7 +2278,7 @@ export default function HomePage() {
                 aria-label="LinkedIn"
                 className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xs font-extrabold transition hover:-translate-y-1 hover:bg-[#12B6AE]"
               >
-                in
+                <LinkedInIcon />
               </a>
 
               <a
@@ -2224,7 +2288,7 @@ export default function HomePage() {
                 aria-label="YouTube"
                 className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xs font-extrabold transition hover:-translate-y-1 hover:bg-[#12B6AE]"
               >
-                YT
+                <YouTubeIcon />
               </a>
             </div>
           </div>
