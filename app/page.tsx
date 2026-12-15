@@ -18,9 +18,9 @@ import {
   Globe2,
   GraduationCap,
   Mail,
-  MessageCircle,
-  Phone,
   Menu,
+  ChevronDown,
+  MessageCircle,
   MessageSquareQuote,
   Monitor,
   Play,
@@ -182,10 +182,16 @@ const benefits = [
   "Career guidance and development",
 ];
 
-const navigation = [
+type NavigationItem = {
+  label: string;
+  href?: string;
+  items?: [string, string][];
+};
+
+const navigation: NavigationItem[] = [
   { label: "Home", href: "#home" },
   { label: "The Academy", items: [["About MedCraft", "#about"], ["Our Programmes", "#programmes"], ["Meet the Coaches", "#coaches"]] },
-  { label: "Discover", items: [["Student Stories", "#testimonials"], ["Introduction Videos", "#introduction"], ["News & Updates", "#updates"], ["FAQs", "#faqs"]] },
+  { label: "Explore", items: [["Student Testimonials", "#testimonials"], ["Introduction Videos", "#introduction"], ["News & Updates", "#updates"], ["FAQs", "#faqs"]] },
   { label: "Contact", href: "#contact" },
 ];
 
@@ -752,16 +758,16 @@ export default function HomePage() {
           </Link>
 
           <nav aria-label="Main navigation" className="hidden items-center gap-2 lg:flex">
-            {navigation.map((item) => "items" in item ? (
+            {navigation.map((item) => item.items?.length ? (
               <div key={item.label} className="group relative">
                 <button type="button" aria-haspopup="true" className="inline-flex items-center gap-2 rounded-xl px-4 py-3 text-[12px] font-extrabold text-slate-600 transition hover:bg-blue-50 hover:text-[#082C8B] focus:outline-none focus:ring-2 focus:ring-[#12B6AE]">
-                  {item.label}<ChevronRight size={14} className="rotate-90 transition-transform group-hover:rotate-[270deg]" />
+                  {item.label}<ChevronDown size={14} className="transition-transform group-hover:rotate-180" />
                 </button>
-                <div className="invisible absolute left-0 top-full z-[70] w-60 translate-y-2 rounded-2xl border border-slate-100 bg-white p-2 opacity-0 shadow-[0_22px_55px_rgba(8,44,139,.16)] transition-all duration-200 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
-                  {item.items.map(([label, href]) => <a key={label} href={href} className="flex items-center rounded-xl px-4 py-3 text-[13px] font-semibold text-slate-600 transition hover:bg-teal-50 hover:text-[#082C8B]"><span className="mr-3 h-1.5 w-1.5 rounded-full bg-[#12B6AE]" />{label}</a>)}
+                <div className="invisible absolute left-0 top-full z-[70] w-64 translate-y-2 rounded-2xl border border-slate-100 bg-white p-2 opacity-0 shadow-[0_22px_55px_rgba(8,44,139,.16)] transition-all duration-200 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
+                  {(item.items ?? []).map(([label, href]) => <a key={label} href={href} className="flex items-center rounded-xl px-4 py-3 text-[13px] font-semibold text-slate-600 transition hover:bg-teal-50 hover:text-[#082C8B]"><span className="mr-3 h-1.5 w-1.5 rounded-full bg-[#12B6AE]" />{label}</a>)}
                 </div>
               </div>
-            ) : <a key={item.label} href={item.href} className="rounded-xl px-4 py-3 text-[12px] font-extrabold text-slate-600 transition hover:bg-blue-50 hover:text-[#082C8B]">{item.label}</a>)}
+            ) : <a key={item.label} href={item.href ?? "#home"} className="rounded-xl px-4 py-3 text-[12px] font-extrabold text-slate-600 transition hover:bg-blue-50 hover:text-[#082C8B]">{item.label}</a>)}
           </nav>
 
           <div className="hidden items-center gap-3 lg:flex">
@@ -804,14 +810,14 @@ export default function HomePage() {
               className="overflow-hidden border-t border-slate-100 bg-white lg:hidden"
             >
               <div className="mx-auto flex max-w-7xl flex-col gap-1 px-5 py-5">
-                {navigation.map((item) => "items" in item ? (
+                {navigation.map((item) => item.items?.length ? (
                   <details key={item.label} className="group rounded-xl">
-                    <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl px-4 py-3.5 text-sm font-extrabold text-slate-700 hover:bg-teal-50 hover:text-[#082C8B]">{item.label}<ChevronRight size={17} className="rotate-90 transition-transform group-open:rotate-[270deg]" /></summary>
+                    <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl px-4 py-3.5 text-sm font-extrabold text-slate-700 transition hover:bg-teal-50 hover:text-[#082C8B]">{item.label}<ChevronDown size={17} className="transition-transform group-open:rotate-180" /></summary>
                     <div className="ml-3 mt-1 space-y-1 border-l-2 border-teal-100 pl-3">
-                      {item.items.map(([label, href]) => <a key={label} href={href} onClick={() => setMenuOpen(false)} className="block rounded-lg px-4 py-3 text-[13px] font-semibold text-slate-500 hover:bg-blue-50 hover:text-[#082C8B]">{label}</a>)}
+                      {(item.items ?? []).map(([label, href]) => <a key={label} href={href} onClick={() => setMenuOpen(false)} className="block rounded-lg px-4 py-3 text-[13px] font-semibold text-slate-500 transition hover:bg-blue-50 hover:text-[#082C8B]">{label}</a>)}
                     </div>
                   </details>
-                ) : <a key={item.label} href={item.href} onClick={() => setMenuOpen(false)} className="rounded-xl px-4 py-3.5 text-sm font-extrabold text-slate-700 transition hover:bg-teal-50 hover:text-[#082C8B]">{item.label}</a>)}
+                ) : <a key={item.label} href={item.href ?? "#home"} onClick={() => setMenuOpen(false)} className="rounded-xl px-4 py-3.5 text-sm font-extrabold text-slate-700 transition hover:bg-teal-50 hover:text-[#082C8B]">{item.label}</a>)}
 
                 <Link
                   href="/register"
@@ -1689,44 +1695,205 @@ export default function HomePage() {
       </section>
 
       {/* =================================================
-          NEWS & ANNOUNCEMENTS — EDITORIAL FEATURE LAYOUT
+          NEWS AND ANNOUNCEMENTS
       ================================================= */}
-      <section id="updates" className="relative overflow-hidden bg-[#F4F8FC] py-24 sm:py-32">
-        <div className="pointer-events-none absolute -right-28 top-12 h-96 w-96 rounded-full bg-teal-100/60 blur-3xl" />
-        <div className="relative mx-auto max-w-7xl px-5 lg:px-8">
-          <div className="mb-12 flex flex-col justify-between gap-7 lg:flex-row lg:items-end">
-            <div className="max-w-2xl">
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-teal-100 bg-white px-4 py-2 text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#0B9E99]"><CalendarDays size={14}/> The MedCraft Journal</div>
-              <h2 className="text-3xl font-black leading-tight tracking-tight text-[#082C8B] sm:text-4xl lg:text-[50px]">News, insights & <span className="text-[#12B6AE]">academy updates.</span></h2>
-              <p className="mt-4 max-w-xl text-sm leading-8 text-slate-500">Stay connected with cohort announcements, learning opportunities and stories from our growing virtual healthcare community.</p>
+
+      <section
+        id="updates"
+        className="relative overflow-hidden bg-[#F5F9FC] py-24 sm:py-32"
+      >
+        <div className="mx-auto max-w-7xl px-5 lg:px-8">
+
+          <div className="mb-12 flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+
+            <div>
+              <div className="mb-5 inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#12B6AE]">
+                <CalendarDays size={17} />
+                News & Announcements
+              </div>
+
+              <h2 className="text-3xl font-black text-[#082C8B] sm:text-4xl lg:text-5xl">
+                Latest from MedCraft
+              </h2>
+
+              <p className="mt-4 max-w-xl text-sm leading-7 text-slate-500">
+                Academy news, cohort notices, learning updates and
+                important announcements.
+              </p>
             </div>
-            <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm sm:justify-start">
-              <div><p className="text-lg font-black text-[#082C8B]">{updates.length.toString().padStart(2,"0")}</p><p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Published stories</p></div>
-              {newsPageCount > 1 && <div className="flex gap-2"><button type="button" aria-label="Previous news" onClick={() => {setNewsDirection(-1);setNewsPage(page => (page - 1 + newsPageCount) % newsPageCount);}} className="rounded-xl border border-slate-200 p-3 text-[#082C8B] transition hover:border-[#12B6AE] hover:bg-teal-50"><ChevronLeft size={18}/></button><button type="button" aria-label="Next news" onClick={() => {setNewsDirection(1);setNewsPage(page => (page + 1) % newsPageCount);}} className="rounded-xl border border-slate-200 p-3 text-[#082C8B] transition hover:border-[#12B6AE] hover:bg-teal-50"><ChevronRight size={18}/></button></div>}
+
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-semibold text-slate-400">
+                {contentLoading
+                  ? "Updating news..."
+                  : `${updates.length} published updates`}
+              </span>
+
+              {newsPageCount > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Previous news"
+                    onClick={() => {
+                      setNewsDirection(-1);
+                      setNewsPage(
+                        (page) => (page - 1 + newsPageCount) % newsPageCount
+                      );
+                    }}
+                    className="rounded-full border border-slate-200 bg-white p-3 text-[#082C8B] transition hover:border-[#12B6AE]"
+                  >
+                    <ChevronLeft size={19} />
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-label="Next news"
+                    onClick={() => {
+                      setNewsDirection(1);
+                      setNewsPage((page) => (page + 1) % newsPageCount);
+                    }}
+                    className="rounded-full border border-slate-200 bg-white p-3 text-[#082C8B] transition hover:border-[#12B6AE]"
+                  >
+                    <ChevronRight size={19} />
+                  </button>
+                </>
+              )}
             </div>
           </div>
+
           {updates.length > 0 ? (
-            <div onMouseEnter={() => setNewsPaused(true)} onMouseLeave={() => setNewsPaused(false)} onFocusCapture={() => setNewsPaused(true)} onBlurCapture={event => {if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setNewsPaused(false);}}>
+            <div
+              onMouseEnter={() => setNewsPaused(true)}
+              onMouseLeave={() => setNewsPaused(false)}
+              onFocusCapture={() => setNewsPaused(true)}
+              onBlurCapture={(event) => {
+                if (
+                  !event.currentTarget.contains(
+                    event.relatedTarget as Node | null
+                  )
+                ) {
+                  setNewsPaused(false);
+                }
+              }}
+            >
               <AnimatePresence mode="wait" initial={false}>
-                <motion.div key={`editorial-news-${newsPage}-${cardsPerPage}`} initial={{opacity:0,x:newsDirection > 0 ? 24 : -24}} animate={{opacity:1,x:0}} exit={{opacity:0,x:newsDirection > 0 ? -24 : 24}} transition={{duration:.35}} className="grid gap-6 lg:grid-cols-[1.25fr_.75fr]">
-                  {visibleNews[0] && (() => { const item = visibleNews[0]; return <article key={item.id} className="group relative flex min-h-[470px] cursor-pointer flex-col justify-end overflow-hidden rounded-[30px] bg-[#061B50] shadow-[0_25px_70px_rgba(8,44,139,.14)]" onClick={() => setSelectedUpdate(item)}>
-                    {item.media_url ? <img src={item.media_url} alt={item.title || "MedCraft featured update"} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105"/> : <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgba(18,182,174,.5),transparent_30%),linear-gradient(135deg,#061B50,#082C8B_60%,#0D777D)]"/>}
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#041334] via-[#061B50]/55 to-transparent"/>
-                    <div className="absolute left-7 top-7 flex items-center gap-2"><span className="rounded-full bg-[#12B6AE] px-4 py-2 text-[10px] font-black uppercase tracking-widest text-[#062D4C]">Featured update</span><span className="rounded-full border border-white/25 bg-black/20 px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-white">{item.category || "Academy News"}</span></div>
-                    <div className="relative p-7 sm:p-10"><p className="flex items-center gap-2 text-xs font-semibold text-blue-100"><CalendarDays size={14}/>{formatDate(item.created_at)}</p><h3 className="mt-4 max-w-2xl text-2xl font-black leading-tight text-white sm:text-3xl lg:text-[38px]">{item.title || "MedCraft Update"}</h3><p className="mt-4 line-clamp-3 max-w-2xl text-sm leading-7 text-blue-100">{item.content}</p><button type="button" onClick={event => {event.stopPropagation();setSelectedUpdate(item);}} className="mt-7 inline-flex items-center gap-3 rounded-xl bg-white px-5 py-3.5 text-xs font-extrabold text-[#082C8B] transition hover:bg-[#12B6AE]">Explore story <ArrowRight size={16}/></button></div>
-                  </article>; })()}
-                  <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1">
-                    {visibleNews.slice(1,3).map(item => <article key={item.id} className="group grid min-h-[220px] cursor-pointer overflow-hidden rounded-[26px] border border-slate-200/70 bg-white shadow-[0_12px_35px_rgba(8,44,139,.055)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_22px_50px_rgba(8,44,139,.11)] sm:grid-cols-[.78fr_1.22fr] lg:min-h-0" onClick={() => setSelectedUpdate(item)}>
-                      <div className="relative min-h-[170px] overflow-hidden bg-gradient-to-br from-[#061B50] via-[#082C8B] to-[#0D777D]">{item.media_url ? <img src={item.media_url} alt={item.title || "MedCraft update"} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105"/> : <div className="absolute inset-0 flex items-center justify-center"><BookOpen size={42} className="text-white/70"/></div>}<span className="absolute left-3 top-3 rounded-full bg-[#061B50]/75 px-3 py-1.5 text-[9px] font-extrabold uppercase tracking-widest text-white backdrop-blur">{item.category || "Update"}</span></div>
-                      <div className="flex flex-col justify-center p-5 sm:p-6"><p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-400"><CalendarDays size={13}/>{formatDate(item.created_at)}</p><h3 className="mt-3 line-clamp-2 text-lg font-black leading-6 text-[#082C8B]">{item.title || "MedCraft Update"}</h3><p className="mt-2 line-clamp-2 text-xs leading-6 text-slate-500">{item.content}</p><span className="mt-4 inline-flex items-center gap-2 text-xs font-extrabold text-[#0B9E99]">Read update <ArrowRight size={14}/></span></div>
-                    </article>)}
-                    {visibleNews.length === 1 && <div className="flex min-h-[200px] items-center justify-center rounded-[26px] border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">More academy updates will appear here as they are published.</div>}
-                  </div>
+                <motion.div
+                  key={`news-${newsPage}-${cardsPerPage}`}
+                  initial={{
+                    opacity: 0,
+                    x: newsDirection > 0 ? 25 : -25,
+                  }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{
+                    opacity: 0,
+                    x: newsDirection > 0 ? -25 : 25,
+                  }}
+                  transition={{ duration: 0.35 }}
+                  className="grid items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3"
+                >
+                  {visibleNews.map((item) => (
+                    <article
+                      key={item.id}
+                      className="group flex min-h-[410px] flex-col overflow-hidden rounded-3xl border border-white bg-white shadow-[0_15px_45px_rgba(8,44,139,.06)] transition duration-500 hover:-translate-y-2 hover:shadow-[0_25px_60px_rgba(8,44,139,.13)]"
+                    >
+                      {item.media_url ? (
+                        <div className="relative h-52 shrink-0 overflow-hidden bg-slate-100">
+                          <img
+                            src={item.media_url}
+                            alt={item.title || "MedCraft update"}
+                            loading="lazy"
+                            className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                          />
+
+                          <div className="absolute inset-0 bg-gradient-to-t from-[#061B50]/40 to-transparent" />
+
+                          <span className="absolute bottom-4 left-4 rounded-full border border-white/20 bg-[#061B50]/70 px-4 py-2 text-[10px] font-extrabold uppercase tracking-widest text-white backdrop-blur">
+                            {item.category || "Academy News"}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="relative flex h-44 shrink-0 items-end overflow-hidden bg-gradient-to-br from-[#061B50] via-[#082C8B] to-[#0D777D] p-6">
+                          <div className="absolute -right-8 -top-16 h-48 w-48 rounded-full border-[24px] border-white/10" />
+
+                          <span className="relative rounded-full border border-white/20 bg-white/10 px-4 py-2 text-[10px] font-extrabold uppercase tracking-widest text-teal-100">
+                            {item.category || "Academy News"}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="flex flex-1 flex-col p-6">
+                        <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-400">
+                          <CalendarDays size={14} />
+                          {formatDate(item.created_at)}
+                        </div>
+
+                        <h3 className="mt-4 line-clamp-2 min-h-[3.5rem] text-lg font-black leading-7 text-[#082C8B]">
+                          {item.title || "MedCraft Update"}
+                        </h3>
+
+                        <p className="mt-3 line-clamp-3 flex-1 whitespace-pre-line text-sm leading-7 text-slate-500">
+                          {item.content}
+                        </p>
+
+                        <button
+                          type="button"
+                          onClick={() => setSelectedUpdate(item)}
+                          className="mt-6 flex items-center justify-between border-t border-slate-100 pt-5 text-sm font-extrabold text-[#082C8B] transition hover:text-[#12B6AE]"
+                        >
+                          Read Full Update
+
+                          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-teal-50 transition group-hover:bg-[#12B6AE] group-hover:text-white">
+                            <ArrowRight size={16} />
+                          </span>
+                        </button>
+                      </div>
+                    </article>
+                  ))}
                 </motion.div>
               </AnimatePresence>
-              {newsPageCount > 1 && <div className="mt-8 flex items-center justify-center gap-2">{Array.from({length:newsPageCount}).map((_,index)=><button key={index} type="button" aria-label={`Show news page ${index+1}`} onClick={()=>{setNewsDirection(index>=newsPage?1:-1);setNewsPage(index);}} className={`h-2.5 rounded-full transition-all ${newsPage===index?"w-9 bg-[#12B6AE]":"w-2.5 bg-slate-300"}`}/>)}</div>}
+
+              {newsPageCount > 1 && (
+                <div className="mt-9 flex justify-center gap-2">
+                  {Array.from({ length: newsPageCount }).map(
+                    (_, index) => (
+                      <button
+                        key={index}
+                        type="button"
+                        aria-label={`Show news page ${index + 1}`}
+                        onClick={() => {
+                          setNewsDirection(index >= newsPage ? 1 : -1);
+                          setNewsPage(index);
+                        }}
+                        className={`h-2.5 rounded-full transition-all ${
+                          newsPage === index
+                            ? "w-9 bg-[#12B6AE]"
+                            : "w-2.5 bg-slate-300"
+                        }`}
+                      />
+                    )
+                  )}
+                </div>
+              )}
             </div>
-          ) : <div className="rounded-[28px] border border-dashed border-slate-300 bg-white p-12 text-center"><BookOpen size={36} className="mx-auto text-slate-300"/><h3 className="mt-4 font-bold text-[#082C8B]">{contentLoading ? "Loading academy news..." : "The next chapter is coming soon."}</h3><p className="mt-3 text-sm text-slate-500">Published announcements and academy stories will appear here.</p></div>}
+          ) : (
+            <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
+              <BookOpen
+                size={36}
+                className="mx-auto text-slate-300"
+              />
+
+              <h3 className="mt-4 font-bold text-[#082C8B]">
+                {contentLoading
+                  ? "Loading academy news..."
+                  : "New academy updates will appear here."}
+              </h3>
+
+              <p className="mt-3 text-sm text-slate-500">
+                Published announcements and academy stories will
+                appear in this section.
+              </p>
+            </div>
+          )}
         </div>
       </section>
 
@@ -1818,19 +1985,23 @@ export default function HomePage() {
       {/* =================================================
           FREQUENTLY ASKED QUESTIONS
       ================================================= */}
-      <section id="faqs" className="relative overflow-hidden bg-white py-24 sm:py-32">
-        <div className="pointer-events-none absolute -left-24 top-16 h-80 w-80 rounded-full bg-teal-100/60 blur-3xl"/>
-        <div className="relative mx-auto grid max-w-7xl gap-12 px-5 lg:grid-cols-[.8fr_1.2fr] lg:px-8">
-          <div><div className="mb-5 inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[.2em] text-[#12B6AE]"><span className="h-0.5 w-8 bg-[#12B6AE]"/> Helpful information</div><h2 className="text-3xl font-black leading-tight tracking-tight text-[#082C8B] sm:text-4xl lg:text-[48px]">A few things you may want to know.</h2><p className="mt-5 max-w-md text-sm leading-8 text-slate-500">Find quick answers about learning with MedCraft, programme access and getting started.</p><a href="mailto:medcraft.telehealthacademy@gmail.com" className="mt-8 inline-flex items-center gap-3 rounded-xl bg-[#082C8B] px-6 py-4 text-sm font-extrabold text-white transition hover:bg-[#12B6AE] hover:text-[#062D4C]"><Mail size={17}/> Ask another question <ArrowRight size={16}/></a></div>
+      <section id="faqs" className="relative overflow-hidden bg-[#F5F9FC] py-24 sm:py-28">
+        <div className="mx-auto grid max-w-7xl gap-12 px-5 lg:grid-cols-[.8fr_1.2fr] lg:px-8">
+          <div>
+            <div className="mb-5 inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#12B6AE]"><Sparkles size={15}/> Helpful information</div>
+            <h2 className="text-3xl font-black leading-tight text-[#082C8B] sm:text-4xl lg:text-5xl">Questions? We have answers.</h2>
+            <p className="mt-5 max-w-md text-sm leading-8 text-slate-500">Find out more about learning with MedCraft, our programmes and how to get started.</p>
+            <a href="mailto:medcraft.telehealthacademy@gmail.com" className="mt-8 inline-flex items-center gap-2 rounded-xl bg-[#082C8B] px-5 py-4 text-sm font-extrabold text-white transition hover:bg-[#12B6AE] hover:text-[#062D4C]">Contact the Academy <ArrowRight size={16}/></a>
+          </div>
           <div className="space-y-3">
             {[
-              ["What is MedCraft Telehealth Academy?", "MedCraft is an online learning academy focused on practical skills and professional development for the growing virtual healthcare industry."],
-              ["Do I need a healthcare background to enrol?", "No. Our training welcomes learners from different educational and professional backgrounds. A willingness to learn and practise new skills is what matters."],
-              ["How are the classes delivered?", "Training is delivered online. Cohort schedules, session details and learning instructions are shared with registered students."],
-              ["What will I learn in the programme?", "Depending on the learning pathway, topics may include medical virtual assistance, healthcare administration, patient coordination, electronic health records, medical terminology and privacy awareness."],
+              ["What is MedCraft Telehealth Academy?", "MedCraft provides online training designed to help learners build practical skills for supporting healthcare professionals and patients in digital healthcare environments."],
+              ["Do I need a healthcare background to enrol?", "No. Our programmes welcome learners from different educational and professional backgrounds. A willingness to learn and develop relevant skills is essential."],
+              ["Are the classes conducted online?", "Yes. Training is delivered online, making it possible to participate remotely. Cohort schedules and learning instructions are shared with registered students."],
+              ["What topics will I learn?", "Depending on your programme, topics may include medical virtual assistance, healthcare administration, patient coordination, electronic health records, medical terminology and privacy awareness."],
               ["Will I receive a certificate?", "Certificate eligibility and completion requirements are communicated for each cohort. Students must satisfy the stated programme requirements."],
-              ["How can I register or get more information?", "Use the Register Now button to begin registration, or contact the academy by email or WhatsApp using the contact links on this page."]
-            ].map(([question,answer],index)=><details key={question} className="group rounded-2xl border border-slate-200/80 bg-[#F8FBFD] p-5 shadow-[0_8px_28px_rgba(8,44,139,.035)] transition open:border-teal-200 open:bg-white open:shadow-[0_16px_42px_rgba(8,44,139,.08)] sm:p-6" open={index===0}><summary className="flex cursor-pointer list-none items-center justify-between gap-5 text-left text-sm font-extrabold text-[#082C8B] sm:text-base"><span className="flex items-start gap-4"><span className="text-xs font-black text-[#12B6AE]">0{index+1}</span>{question}</span><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-50 text-[#0B9E99] transition group-open:rotate-45"><span className="text-xl font-normal">+</span></span></summary><p className="pt-4 pl-9 text-sm leading-8 text-slate-500">{answer}</p></details>)}
+              ["How do I register or ask a question?", "Use the Register Now button to begin enrolment. For enquiries, email medcraft.telehealthacademy@gmail.com or contact the Academy through WhatsApp."],
+            ].map(([question, answer], index) => <details key={question} className="group rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(8,44,139,.035)] transition open:border-teal-200 open:shadow-[0_15px_40px_rgba(8,44,139,.07)]" open={index === 0}><summary className="flex cursor-pointer list-none items-center justify-between gap-5 text-left text-sm font-extrabold text-[#082C8B] sm:text-base"><span>{question}</span><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-50 text-[#0B9E99] transition group-open:rotate-45"><span className="text-xl font-normal">+</span></span></summary><p className="max-w-2xl pt-4 pr-10 text-sm leading-8 text-slate-500">{answer}</p></details>)}
           </div>
         </div>
       </section>
@@ -1885,8 +2056,8 @@ export default function HomePage() {
                 href="mailto:medcraft.telehealthacademy@gmail.com"
                 className="inline-flex items-center justify-center gap-3 rounded-xl border border-white/40 px-8 py-4 text-sm font-bold text-white transition hover:bg-white hover:text-[#082C8B]"
               >
-                <Mail size={17} />
                 Contact Our Team
+                <Mail size={17} />
               </a>
             </div>
           </div>
@@ -1943,8 +2114,9 @@ export default function HomePage() {
                 Student Testimonials
               </a>
 
-              <a href="#updates" className="block transition hover:text-[#12B6AE]">Latest Updates</a>
-              <a href="#faqs" className="block transition hover:text-[#12B6AE]">Frequently Asked Questions</a>
+              <a href="#updates" className="block transition hover:text-[#12B6AE]">
+                Latest Updates
+              </a>
             </div>
           </div>
 
@@ -1986,20 +2158,19 @@ export default function HomePage() {
               Get in Touch
             </h3>
 
-            <a href="mailto:medcraft.telehealthacademy@gmail.com" className="flex items-start gap-3 break-all text-sm leading-6 text-blue-200 transition hover:text-[#12B6AE]">
-              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10"><Mail size={17}/></span>
-              <span>medcraft.telehealthacademy@gmail.com</span>
+            <a href="mailto:medcraft.telehealthacademy@gmail.com" className="inline-flex items-center gap-3 break-all text-sm text-blue-200 transition hover:text-[#12B6AE]">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10"><Mail size={17}/></span>
+              medcraft.telehealthacademy@gmail.com
             </a>
-            <a href="https://wa.me/?text=Hello%20MedCraft%20Telehealth%20Academy%2C%20I%20would%20like%20to%20make%20an%20enquiry." target="_blank" rel="noopener noreferrer" className="mt-3 flex items-center gap-3 text-sm font-semibold text-blue-200 transition hover:text-[#12B6AE]">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10"><MessageCircle size={18}/></span>
-              WhatsApp enquiries
+            <a href="https://wa.me/?text=Hello%20MedCraft%20Telehealth%20Academy%2C%20I%20would%20like%20to%20make%20an%20enquiry." target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-3 text-sm text-blue-200 transition hover:text-[#12B6AE]">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10"><MessageCircle size={17}/></span>
+              Chat with us on WhatsApp
             </a>
-
             <div className="mt-7 flex flex-wrap gap-3">
-              <a href="https://www.instagram.com/medcraft_telehealth_academy/" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram" className="mc-social"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.8" r="1" fill="currentColor" stroke="none"/></svg></a>
-              <a href="https://www.tiktok.com/@medcraft_academy" target="_blank" rel="noopener noreferrer" aria-label="TikTok" title="TikTok" className="mc-social"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3v11.2a4.2 4.2 0 1 1-3.5-4.1M14 3c.5 3.1 2.3 5 5.5 5.3"/></svg></a>
-              <a href="https://ng.linkedin.com/in/medcrafttelehealth-academy" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn" className="mc-social"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9v10M5 5v.1M10 19v-6a4 4 0 0 1 8 0v6M10 10v9"/></svg></a>
-              <a href="https://www.youtube.com/@MedCraftTelehealthAcademy" target="_blank" rel="noopener noreferrer" aria-label="YouTube" title="YouTube" className="mc-social"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="m10 9 5 3-5 3z" fill="currentColor" stroke="none"/></svg></a>
+              <a href="https://www.instagram.com/medcraft_telehealth_academy/" target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="mc-social"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.8" r="1" fill="currentColor" stroke="none"/></svg></a>
+              <a href="https://www.tiktok.com/@medcraft_academy" target="_blank" rel="noopener noreferrer" aria-label="TikTok" className="mc-social"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3v11.2a4.2 4.2 0 1 1-3.5-4.1M14 3c.5 3.1 2.3 5 5.5 5.3"/></svg></a>
+              <a href="https://ng.linkedin.com/in/medcrafttelehealth-academy" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" className="mc-social"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9v10M5 5v.1M10 19v-6a4 4 0 0 1 8 0v6M10 10v9"/></svg></a>
+              <a href="https://www.youtube.com/@MedCraftTelehealthAcademy" target="_blank" rel="noopener noreferrer" aria-label="YouTube" className="mc-social"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="m10 9 5 3-5 3z" fill="currentColor" stroke="none"/></svg></a>
             </div>
           </div>
         </div>
