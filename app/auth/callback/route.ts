@@ -1,6 +1,5 @@
 
 import {
-  connection,
   NextRequest,
   NextResponse,
 } from "next/server";
@@ -14,8 +13,6 @@ const ALLOWED_DESTINATIONS = [
 ];
 
 export async function GET(request: NextRequest) {
-  await connection();
-
   const url = new URL(request.url);
 
   const code = url.searchParams.get("code");
@@ -24,7 +21,7 @@ export async function GET(request: NextRequest) {
 
   let next =
     url.searchParams.get("next") ||
-    "/student/set-password";
+    "/student/reset-password";
 
   if (
     !next.startsWith("/") ||
@@ -32,28 +29,20 @@ export async function GET(request: NextRequest) {
     next.includes("\\") ||
     !ALLOWED_DESTINATIONS.includes(next)
   ) {
-    next = "/student/set-password";
+    next = "/student/reset-password";
   }
-
-  const destination = new URL(next, url.origin);
 
   try {
     const supabase = await createClient();
 
     let authError: Error | null = null;
 
-    // Standard Supabase PKCE callback.
-
     if (code) {
       const { error } =
         await supabase.auth.exchangeCodeForSession(code);
 
       authError = error;
-    }
-
-    // Custom invitation and recovery callback.
-
-    else if (tokenHash && type) {
+    } else if (tokenHash && type) {
       const allowedTypes = [
         "invite",
         "recovery",
@@ -64,14 +53,14 @@ export async function GET(request: NextRequest) {
 
       if (
         !allowedTypes.includes(
-          type as typeof allowedTypes[number]
+          type as (typeof allowedTypes)[number]
         )
       ) {
         authError = new Error("Invalid verification type.");
       } else {
         const { error } = await supabase.auth.verifyOtp({
           token_hash: tokenHash,
-          type: type as typeof allowedTypes[number],
+          type: type as (typeof allowedTypes)[number],
         });
 
         authError = error;
@@ -83,25 +72,17 @@ export async function GET(request: NextRequest) {
     }
 
     if (authError) {
-      console.error(
-        "MedCraft authentication callback error:",
-        authError
+      console.error("Authentication callback:", authError);
+
+      const response = NextResponse.redirect(
+        new URL(
+          "/student/login?error=invalid_or_expired_link",
+          url.origin
+        )
       );
 
-      const errorUrl = new URL(
-        "/student/login",
-        url.origin
-      );
-
-      errorUrl.searchParams.set(
-        "error",
-        "Your account link has expired or is invalid. Request another link."
-      );
-
-      return NextResponse.redirect(errorUrl);
+      return response;
     }
-
-    // Confirm authenticated user exists.
 
     const {
       data: { user },
@@ -114,19 +95,18 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Invite and recovery links both lead to the
-    // respective password page selected by next.
-
-    return NextResponse.redirect(destination);
-
-  } catch (error) {
-    console.error(
-      "MedCraft authentication callback error:",
-      error
+    return NextResponse.redirect(
+      new URL(next, url.origin)
     );
 
+  } catch (error) {
+    console.error("Authentication callback error:", error);
+
     return NextResponse.redirect(
-      new URL("/student/login", url.origin)
+      new URL(
+        "/student/login?error=authentication_failed",
+        url.origin
+      )
     );
   }
 }
