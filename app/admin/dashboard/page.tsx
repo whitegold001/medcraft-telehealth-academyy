@@ -16,6 +16,13 @@ const adminSections = [
     link: "/admin/students",
     icon: "👨‍🎓",
   },
+   {
+    title: "Cohort Management",
+    description:
+      "Create and manage student cohorts, enrolments, schedules, and cohort status.",
+    link: "/admin/cohorts",
+    icon: "👥",
+  },
   {
     title: "Live Classes & Zoom Meetings",
     description: "Create Zoom meetings, schedule live classes, manage meeting links, reschedule and cancel classes.",

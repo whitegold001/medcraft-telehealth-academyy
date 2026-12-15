@@ -14,13 +14,13 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Clock3,
   Globe2,
   GraduationCap,
   Mail,
-  Menu,
-  ChevronDown,
   MessageCircle,
+  Menu,
   MessageSquareQuote,
   Monitor,
   Play,
@@ -190,8 +190,9 @@ type NavigationItem = {
 
 const navigation: NavigationItem[] = [
   { label: "Home", href: "#home" },
-  { label: "The Academy", items: [["About MedCraft", "#about"], ["Our Programmes", "#programmes"], ["Meet the Coaches", "#coaches"]] },
-  { label: "Explore", items: [["Student Testimonials", "#testimonials"], ["Introduction Videos", "#introduction"], ["News & Updates", "#updates"], ["FAQs", "#faqs"]] },
+  { label: "The Academy", items: [["About MedCraft", "/about"], ["Our Coaches", "/coaches"]] },
+  { label: "Programmes", items: [["Medical Virtual Assistant", "/programmes/medical-virtual-assistant"], ["Medical Scribing", "/programmes/medical-scribing"], ["Electronic Health Records", "/programmes/electronic-health-records"], ["Revenue Cycle Management", "/programmes/revenue-cycle-management"], ["Remote Patient Monitoring", "/programmes/remote-patient-monitoring"], ["Healthcare Administration", "/programmes/healthcare-administration"]] },
+  { label: "Discover", items: [["Student Testimonials", "#testimonials"], ["Introduction Videos", "#introduction"], ["News & Updates", "#updates"], ["FAQs", "#faqs"]] },
   { label: "Contact", href: "#contact" },
 ];
 
@@ -757,17 +758,17 @@ export default function HomePage() {
             />
           </Link>
 
-          <nav aria-label="Main navigation" className="hidden items-center gap-2 lg:flex">
+          <nav aria-label="Main navigation" className="hidden items-center gap-1 lg:flex">
             {navigation.map((item) => item.items?.length ? (
               <div key={item.label} className="group relative">
-                <button type="button" aria-haspopup="true" className="inline-flex items-center gap-2 rounded-xl px-4 py-3 text-[12px] font-extrabold text-slate-600 transition hover:bg-blue-50 hover:text-[#082C8B] focus:outline-none focus:ring-2 focus:ring-[#12B6AE]">
+                <button type="button" aria-haspopup="true" className="inline-flex items-center gap-2 rounded-xl px-3 py-3 text-[12px] font-extrabold text-slate-600 transition hover:bg-blue-50 hover:text-[#082C8B] focus:outline-none focus:ring-2 focus:ring-[#12B6AE]">
                   {item.label}<ChevronDown size={14} className="transition-transform group-hover:rotate-180" />
                 </button>
-                <div className="invisible absolute left-0 top-full z-[70] w-64 translate-y-2 rounded-2xl border border-slate-100 bg-white p-2 opacity-0 shadow-[0_22px_55px_rgba(8,44,139,.16)] transition-all duration-200 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
-                  {(item.items ?? []).map(([label, href]) => <a key={label} href={href} className="flex items-center rounded-xl px-4 py-3 text-[13px] font-semibold text-slate-600 transition hover:bg-teal-50 hover:text-[#082C8B]"><span className="mr-3 h-1.5 w-1.5 rounded-full bg-[#12B6AE]" />{label}</a>)}
+                <div className="invisible absolute left-0 top-full z-[70] max-h-[70vh] w-72 translate-y-2 overflow-y-auto rounded-2xl border border-slate-100 bg-white p-2 opacity-0 shadow-[0_22px_55px_rgba(8,44,139,.16)] transition-all duration-200 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
+                  {(item.items ?? []).map(([label, href]) => <Link key={label} href={href} className="block rounded-xl px-4 py-3 text-[12px] font-semibold text-slate-600 transition hover:bg-teal-50 hover:text-[#082C8B]">{label}</Link>)}
                 </div>
               </div>
-            ) : <a key={item.label} href={item.href ?? "#home"} className="rounded-xl px-4 py-3 text-[12px] font-extrabold text-slate-600 transition hover:bg-blue-50 hover:text-[#082C8B]">{item.label}</a>)}
+            ) : <a key={item.label} href={item.href ?? "#home"} className="rounded-xl px-3 py-3 text-[12px] font-extrabold text-slate-600 transition hover:bg-blue-50 hover:text-[#082C8B]">{item.label}</a>)}
           </nav>
 
           <div className="hidden items-center gap-3 lg:flex">
@@ -814,7 +815,7 @@ export default function HomePage() {
                   <details key={item.label} className="group rounded-xl">
                     <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl px-4 py-3.5 text-sm font-extrabold text-slate-700 transition hover:bg-teal-50 hover:text-[#082C8B]">{item.label}<ChevronDown size={17} className="transition-transform group-open:rotate-180" /></summary>
                     <div className="ml-3 mt-1 space-y-1 border-l-2 border-teal-100 pl-3">
-                      {(item.items ?? []).map(([label, href]) => <a key={label} href={href} onClick={() => setMenuOpen(false)} className="block rounded-lg px-4 py-3 text-[13px] font-semibold text-slate-500 transition hover:bg-blue-50 hover:text-[#082C8B]">{label}</a>)}
+                      {(item.items ?? []).map(([label, href]) => <Link key={label} href={href} onClick={() => setMenuOpen(false)} className="block rounded-lg px-4 py-3 text-[13px] font-semibold text-slate-500 transition hover:bg-blue-50 hover:text-[#082C8B]">{label}</Link>)}
                     </div>
                   </details>
                 ) : <a key={item.label} href={item.href ?? "#home"} onClick={() => setMenuOpen(false)} className="rounded-xl px-4 py-3.5 text-sm font-extrabold text-slate-700 transition hover:bg-teal-50 hover:text-[#082C8B]">{item.label}</a>)}
@@ -1283,14 +1284,39 @@ export default function HomePage() {
                 ))}
               </div>
 
-              <Link
-                href="/register"
-                className="mt-9 inline-flex items-center justify-center gap-3 rounded-xl bg-[#082C8B] px-7 py-4 text-sm font-extrabold text-white transition hover:bg-[#12B6AE] hover:text-[#062D4C]"
-              >
-                Register for Next Cohort
-                <ArrowRight size={17} />
-              </Link>
+              <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+                <Link
+                  href="/programmes/medical-virtual-assistant"
+                  className="inline-flex items-center justify-center gap-3 rounded-xl border border-slate-200 px-6 py-4 text-sm font-extrabold text-[#082C8B] transition hover:border-[#12B6AE] hover:bg-teal-50"
+                >
+                  Explore Programme Details <MoveUpRight size={16} />
+                </Link>
+                <Link
+                  href="/register"
+                  className="inline-flex items-center justify-center gap-3 rounded-xl bg-[#082C8B] px-7 py-4 text-sm font-extrabold text-white transition hover:bg-[#12B6AE] hover:text-[#062D4C]"
+                >
+                  Register for Next Cohort <ArrowRight size={17} />
+                </Link>
+              </div>
             </div>
+          </div>
+
+          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              ["Medical Virtual Assistant", "Practical remote healthcare support and patient coordination skills.", "/programmes/medical-virtual-assistant"],
+              ["Medical Scribing", "Clinical documentation concepts, terminology and note preparation.", "/programmes/medical-scribing"],
+              ["Electronic Health Records", "Digital patient record workflows, data quality and privacy.", "/programmes/electronic-health-records"],
+              ["Revenue Cycle Management", "Healthcare billing, claims lifecycle and revenue operations.", "/programmes/revenue-cycle-management"],
+              ["Remote Patient Monitoring", "Remote monitoring workflows and patient coordination.", "/programmes/remote-patient-monitoring"],
+              ["Healthcare Administration", "Administrative, scheduling and communication skills.", "/programmes/healthcare-administration"],
+            ].map(([title, description, href]) => (
+              <Link key={title} href={href} className="group rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-1 hover:border-teal-200 hover:shadow-xl">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 text-[#0B9E99]"><BookOpen size={21}/></div>
+                <h3 className="mt-5 text-base font-black text-[#082C8B]">{title}</h3>
+                <p className="mt-2 text-sm leading-7 text-slate-500">{description}</p>
+                <span className="mt-5 inline-flex items-center gap-2 text-xs font-extrabold text-[#0B9E99]">Explore programme <ArrowRight size={14} className="transition group-hover:translate-x-1"/></span>
+              </Link>
+            ))}
           </div>
         </div>
       </section>
@@ -1990,17 +2016,17 @@ export default function HomePage() {
           <div>
             <div className="mb-5 inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#12B6AE]"><Sparkles size={15}/> Helpful information</div>
             <h2 className="text-3xl font-black leading-tight text-[#082C8B] sm:text-4xl lg:text-5xl">Questions? We have answers.</h2>
-            <p className="mt-5 max-w-md text-sm leading-8 text-slate-500">Find out more about learning with MedCraft, our programmes and how to get started.</p>
+            <p className="mt-5 max-w-md text-sm leading-8 text-slate-500">Learn more about studying with MedCraft, our training approach and how to begin.</p>
             <a href="mailto:medcraft.telehealthacademy@gmail.com" className="mt-8 inline-flex items-center gap-2 rounded-xl bg-[#082C8B] px-5 py-4 text-sm font-extrabold text-white transition hover:bg-[#12B6AE] hover:text-[#062D4C]">Contact the Academy <ArrowRight size={16}/></a>
           </div>
           <div className="space-y-3">
             {[
-              ["What is MedCraft Telehealth Academy?", "MedCraft provides online training designed to help learners build practical skills for supporting healthcare professionals and patients in digital healthcare environments."],
-              ["Do I need a healthcare background to enrol?", "No. Our programmes welcome learners from different educational and professional backgrounds. A willingness to learn and develop relevant skills is essential."],
-              ["Are the classes conducted online?", "Yes. Training is delivered online, making it possible to participate remotely. Cohort schedules and learning instructions are shared with registered students."],
-              ["What topics will I learn?", "Depending on your programme, topics may include medical virtual assistance, healthcare administration, patient coordination, electronic health records, medical terminology and privacy awareness."],
-              ["Will I receive a certificate?", "Certificate eligibility and completion requirements are communicated for each cohort. Students must satisfy the stated programme requirements."],
-              ["How do I register or ask a question?", "Use the Register Now button to begin enrolment. For enquiries, email medcraft.telehealthacademy@gmail.com or contact the Academy through WhatsApp."],
+              ["What is MedCraft Telehealth Academy?", "MedCraft provides online education designed to help learners develop practical skills for supporting healthcare professionals and patients in digital healthcare environments."],
+              ["Do I need a healthcare background to enrol?", "Our programmes welcome learners from different educational and professional backgrounds. Programme-specific entry guidance is provided during enrolment."],
+              ["Are the classes conducted online?", "The academy delivers online learning. Details about live sessions, learning resources and cohort schedules are shared with registered learners."],
+              ["What topics can I study?", "Depending on the programme, topics may include medical virtual assistance, healthcare administration, medical scribing, electronic health records, revenue cycle management and remote patient monitoring."],
+              ["Will I receive a certificate?", "Certificate eligibility and completion requirements depend on the programme. The academy communicates the applicable requirements to learners before or during enrolment."],
+              ["How do I register or ask a question?", "Use the Register Now button to begin the registration process, or email medcraft.telehealthacademy@gmail.com for enquiries."],
             ].map(([question, answer], index) => <details key={question} className="group rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(8,44,139,.035)] transition open:border-teal-200 open:shadow-[0_15px_40px_rgba(8,44,139,.07)]" open={index === 0}><summary className="flex cursor-pointer list-none items-center justify-between gap-5 text-left text-sm font-extrabold text-[#082C8B] sm:text-base"><span>{question}</span><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-50 text-[#0B9E99] transition group-open:rotate-45"><span className="text-xl font-normal">+</span></span></summary><p className="max-w-2xl pt-4 pr-10 text-sm leading-8 text-slate-500">{answer}</p></details>)}
           </div>
         </div>
@@ -2117,6 +2143,9 @@ export default function HomePage() {
               <a href="#updates" className="block transition hover:text-[#12B6AE]">
                 Latest Updates
               </a>
+              <Link href="/privacy" className="block transition hover:text-[#12B6AE]">Privacy Policy</Link>
+              <Link href="/terms" className="block transition hover:text-[#12B6AE]">Terms of Use</Link>
+              <Link href="/refund-policy" className="block transition hover:text-[#12B6AE]">Enrolment & Refund Policy</Link>
             </div>
           </div>
 
@@ -2164,7 +2193,7 @@ export default function HomePage() {
             </a>
             <a href="https://wa.me/?text=Hello%20MedCraft%20Telehealth%20Academy%2C%20I%20would%20like%20to%20make%20an%20enquiry." target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-3 text-sm text-blue-200 transition hover:text-[#12B6AE]">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10"><MessageCircle size={17}/></span>
-              Chat with us on WhatsApp
+              Enquire on WhatsApp
             </a>
             <div className="mt-7 flex flex-wrap gap-3">
               <a href="https://www.instagram.com/medcraft_telehealth_academy/" target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="mc-social"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.8" r="1" fill="currentColor" stroke="none"/></svg></a>
@@ -2180,7 +2209,7 @@ export default function HomePage() {
         <div className="border-t border-white/10">
           <div className="mx-auto flex max-w-7xl flex-col justify-between gap-3 px-5 py-7 text-xs text-blue-300 sm:flex-row lg:px-8">
             <p>
-             © 2026 MedCraft Telehealth Academy.
+              © 2026 MedCraft Telehealth Academy.
               All rights reserved.
             </p>
 

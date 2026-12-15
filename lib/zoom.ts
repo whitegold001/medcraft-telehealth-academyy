@@ -21,8 +21,7 @@ function getZoomConfiguration() {
   const clientId = process.env.ZOOM_CLIENT_ID;
   const clientSecret = process.env.ZOOM_CLIENT_SECRET;
 
-  const hostUserId =
-    process.env.ZOOM_HOST_USER_ID || "me";
+  const hostUserId = process.env.ZOOM_HOST_USER_ID || "me";
 
   if (!accountId || !clientId || !clientSecret) {
     throw new Error(
@@ -30,18 +29,10 @@ function getZoomConfiguration() {
     );
   }
 
-  return {
-    accountId,
-    clientId,
-    clientSecret,
-    hostUserId,
-  };
+  return { accountId, clientId, clientSecret, hostUserId };
 }
 
-// ==================================================
-// GENERATE ZOOM SERVER-TO-SERVER ACCESS TOKEN
-// ==================================================
-
+// Generate Zoom Server-to-Server OAuth token
 async function getZoomAccessToken(): Promise<string> {
   const config = getZoomConfiguration();
 
@@ -49,19 +40,10 @@ async function getZoomAccessToken(): Promise<string> {
     `${config.clientId}:${config.clientSecret}`
   ).toString("base64");
 
-  const tokenUrl = new URL(
-    "https://zoom.us/oauth/token"
-  );
+  const tokenUrl = new URL("https://zoom.us/oauth/token");
 
-  tokenUrl.searchParams.set(
-    "grant_type",
-    "account_credentials"
-  );
-
-  tokenUrl.searchParams.set(
-    "account_id",
-    config.accountId
-  );
+  tokenUrl.searchParams.set("grant_type", "account_credentials");
+  tokenUrl.searchParams.set("account_id", config.accountId);
 
   const response = await fetch(tokenUrl.toString(), {
     method: "POST",
@@ -76,25 +58,19 @@ async function getZoomAccessToken(): Promise<string> {
 
   if (!response.ok || !result.access_token) {
     console.error("Zoom authentication error:", result);
-
     throw new Error(
-      result.reason ||
-      result.message ||
-      "Unable to authenticate with Zoom."
+      result.reason || result.message || "Unable to authenticate with Zoom."
     );
   }
 
   return result.access_token as string;
 }
 
-// ==================================================
-// CREATE ZOOM MEETING
-// ==================================================
-
-export async function createZoomMeeting(
-  input: ZoomMeetingInput
-): Promise<ZoomMeetingResult> {
-  const config = getZoomConfiguration();
+// Validate meeting details
+function validateMeeting(input: ZoomMeetingInput) {
+  if (!input.topic.trim()) {
+    throw new Error("Meeting title is required.");
+  }
 
   const startDate = new Date(input.startTime);
 
@@ -111,11 +87,18 @@ export async function createZoomMeeting(
     input.duration < 1 ||
     input.duration > 1440
   ) {
-    throw new Error(
-      "Meeting duration must be between 1 and 1440 minutes."
-    );
+    throw new Error("Meeting duration must be between 1 and 1440 minutes.");
   }
 
+  return startDate;
+}
+
+// Create Zoom meeting
+export async function createZoomMeeting(
+  input: ZoomMeetingInput
+): Promise<ZoomMeetingResult> {
+  const config = getZoomConfiguration();
+  const startDate = validateMeeting(input);
   const token = await getZoomAccessToken();
 
   const endpoint =
@@ -123,14 +106,11 @@ export async function createZoomMeeting(
 
   const response = await fetch(endpoint, {
     method: "POST",
-
     headers: {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
     },
-
     cache: "no-store",
-
     body: JSON.stringify({
       topic: input.topic,
       type: 2,
@@ -138,7 +118,6 @@ export async function createZoomMeeting(
       start_time: startDate.toISOString(),
       duration: input.duration,
       timezone: input.timezone || "Africa/Lagos",
-
       settings: {
         host_video: true,
         participant_video: false,
@@ -154,11 +133,8 @@ export async function createZoomMeeting(
 
   if (!response.ok || !result.id || !result.join_url) {
     console.error("Zoom meeting creation error:", result);
-
     throw new Error(
-      result.message ||
-      result.reason ||
-      "Unable to create Zoom meeting."
+      result.message || result.reason || "Unable to create Zoom meeting."
     );
   }
 
@@ -172,14 +148,55 @@ export async function createZoomMeeting(
   };
 }
 
-// ==================================================
-// DELETE ZOOM MEETING
-// Used when saving a newly-created meeting fails.
-// ==================================================
+// Update an existing Zoom meeting
+export async function updateZoomMeeting(
+  meetingId: string,
+  input: ZoomMeetingInput
+): Promise<void> {
+  if (!meetingId) {
+    throw new Error("Zoom meeting ID is required.");
+  }
 
+  const startDate = validateMeeting(input);
+  const token = await getZoomAccessToken();
+
+  const response = await fetch(
+    `https://api.zoom.us/v2/meetings/${encodeURIComponent(meetingId)}`,
+    {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      cache: "no-store",
+      body: JSON.stringify({
+        topic: input.topic,
+        agenda: input.agenda || "",
+        start_time: startDate.toISOString(),
+        duration: input.duration,
+        timezone: input.timezone || "Africa/Lagos",
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    console.error("Zoom meeting update error:", result);
+
+    throw new Error(
+      result.message || result.reason || "Unable to update Zoom meeting."
+    );
+  }
+}
+
+// Delete Zoom meeting
 export async function deleteZoomMeeting(
   meetingId: string
 ): Promise<void> {
+  if (!meetingId) {
+    throw new Error("Zoom meeting ID is required.");
+  }
+
   const token = await getZoomAccessToken();
 
   const response = await fetch(
