@@ -17,6 +17,13 @@ const adminSections = [
     icon: "👨‍🎓",
   },
   {
+    title: "Live Classes & Zoom Meetings",
+    description: "Create Zoom meetings, schedule live classes, manage meeting links, reschedule and cancel classes.",
+    link: "/admin/dashboard/live-classes",
+    icon: "🎥",
+    featured: true,
+  },
+  {
     title: "Student Testimonials",
     description: "Review and manage student testimonials.",
     link: "/admin/dashboard/testimonials",
@@ -94,8 +101,8 @@ export default function AdminDashboard() {
 
           <p className="mt-2 text-gray-600">
             Welcome to your academy management portal.
-            Manage courses, students, assessments, examinations,
-            certificates and website content.
+            Manage courses, students, live classes, assessments,
+            examinations, certificates and website content.
           </p>
         </header>
 
@@ -104,7 +111,11 @@ export default function AdminDashboard() {
             <Link
               key={section.title}
               href={section.link}
-              className="group rounded-xl border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:border-[#12B6AE] hover:shadow-lg"
+              className={`group rounded-xl border bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:border-[#12B6AE] hover:shadow-lg ${
+                section.featured
+                  ? "border-[#12B6AE] ring-1 ring-[#12B6AE]/20"
+                  : "border-gray-200"
+              }`}
             >
               <div className="mb-4 text-3xl">
                 {section.icon}

@@ -889,16 +889,16 @@ export default function StudentDashboard() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#F7FAFC]">
+      <main className="flex min-h-screen items-center justify-center bg-[#F4F7FB]">
 
         <div className="text-center">
 
           <Loader2
             size={42}
-            className="mx-auto animate-spin text-[#082C8B]"
+            className="mx-auto animate-spin text-[#17345F]"
           />
 
-          <p className="mt-4 font-semibold text-[#082C8B]">
+          <p className="mt-4 font-semibold text-[#17345F]">
             Loading your learning portal...
           </p>
 
@@ -914,7 +914,7 @@ export default function StudentDashboard() {
 
   if (!profile) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#F7FAFC] p-6">
+      <main className="flex min-h-screen items-center justify-center bg-[#F4F7FB] p-6">
 
         <div className="max-w-md rounded-2xl bg-white p-8 text-center shadow">
 
@@ -923,7 +923,7 @@ export default function StudentDashboard() {
             size={40}
           />
 
-          <h1 className="text-xl font-bold text-[#082C8B]">
+          <h1 className="text-xl font-bold text-[#17345F]">
             Student Profile Required
           </h1>
 
@@ -933,13 +933,13 @@ export default function StudentDashboard() {
 
           <button
             onClick={logout}
-            className="mt-6 rounded-lg bg-[#082C8B] px-6 py-3 font-semibold text-white"
+            className="mt-6 rounded-lg bg-[#17345F] px-6 py-3 font-semibold text-white"
           >
             Sign Out
           </button>
             <Link
               href="/student/account-settings"
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-[#082C8B] transition hover:border-[#12B6AE] hover:bg-teal-50"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-[#17345F] transition hover:border-[#28AFA5] hover:bg-teal-50"
             >
               Profile & Settings
             </Link>
@@ -955,23 +955,23 @@ export default function StudentDashboard() {
   // ===================================================
 
   return (
-    <main className="min-h-screen bg-[#F7FAFC] text-slate-900">
+    <main className="min-h-screen bg-[#F4F7FB] text-slate-900 selection:bg-teal-100">
 
       {/* =================================================
           HEADER
       ================================================= */}
 
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white">
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 shadow-sm backdrop-blur-xl">
 
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 md:px-8">
 
           <div>
 
-            <h1 className="text-xl font-extrabold text-[#082C8B]">
+            <h1 className="text-xl font-extrabold text-[#17345F]">
               MedCraft
             </h1>
 
-            <p className="text-xs text-[#12B6AE]">
+            <p className="text-xs text-[#28AFA5]">
               Telehealth Academy
             </p>
 
@@ -1006,8 +1006,8 @@ export default function StudentDashboard() {
         {/* =================================================
             MOBILE NAVIGATION
         ================================================= */}
- <Link href="/student/notifications" className="flex items-center gap-3 rounded-xl border border-slate-200 p-4 font-semibold hover:border-[#12B6AE] hover:bg-teal-50">
-    <Bell className="text-[#082C8B]" size={21} />
+ <Link href="/student/notifications" className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 transition hover:border-[#28AFA5]/50 hover:shadow-md font-semibold hover:border-[#28AFA5] hover:bg-teal-50">
+    <Bell className="text-[#17345F]" size={21} />
     <span className="text-sm">Notification Centre</span>
   </Link>
         {menuOpen && (
@@ -1027,7 +1027,7 @@ export default function StudentDashboard() {
                     }}
                     className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-semibold ${
                       activeTab === item.id
-                        ? "bg-blue-50 text-[#082C8B]"
+                        ? "bg-blue-50 text-[#17345F]"
                         : "text-slate-600 hover:bg-blue-50"
                     }`}
                   >
@@ -1037,44 +1037,14 @@ export default function StudentDashboard() {
                 );
               })}
 
-              <Link
-                href="/student/assessments"
-                onClick={() => setMenuOpen(false)}
-                className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-semibold text-slate-600 hover:bg-blue-50"
-              >
-                <ClipboardList size={18} />
-                Examinations
-                <ExternalLink size={14} className="ml-auto" />
-              </Link>
-
-              <Link
-                href="/student/exam-results"
-                onClick={() => setMenuOpen(false)}
-                className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-semibold text-slate-600 hover:bg-blue-50"
-              >
-                <Award size={18} />
-                Examination Results
-                <ExternalLink size={14} className="ml-auto" />
-              </Link>
-
-              <Link
-                href="/student/certificates"
-                onClick={() => setMenuOpen(false)}
-                className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-semibold text-slate-600 hover:bg-blue-50"
-              >
-                <GraduationCap size={18} />
-                My Certificates
-                <ExternalLink size={14} className="ml-auto" />
-              </Link>
-
               {/* NEW ZOOM LIVE CLASSES LINK */}
 
               <Link
                 href="/student/live-classes"
                 onClick={() => setMenuOpen(false)}
-                className="flex w-full items-center gap-3 rounded-lg bg-teal-50 px-4 py-3 text-sm font-bold text-[#082C8B] hover:bg-teal-100"
+                className="flex w-full items-center gap-3 rounded-lg bg-teal-50 px-4 py-3 text-sm font-bold text-[#17345F] hover:bg-teal-100"
               >
-                <Video size={19} className="text-[#12B6AE]" />
+                <Video size={19} className="text-[#28AFA5]" />
                 Full Zoom Timetable
                 <ExternalLink size={14} className="ml-auto" />
               </Link>
@@ -1100,7 +1070,7 @@ export default function StudentDashboard() {
           DASHBOARD BODY
       ================================================= */}
 
-      <div className="mx-auto flex max-w-7xl gap-8 px-4 py-8 md:px-8">
+      <div className="mx-auto flex max-w-[1500px] gap-7 px-4 py-6 md:px-7 md:py-8">
 
         {/* =================================================
             DESKTOP SIDEBAR
@@ -1108,7 +1078,7 @@ export default function StudentDashboard() {
 
         <aside className="hidden w-64 shrink-0 md:block">
 
-          <div className="sticky top-24 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="sticky top-24 rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,35,65,0.045)] p-4 shadow-sm">
 
             <p className="mb-4 px-3 text-xs font-bold uppercase tracking-wider text-slate-400">
               Student Portal
@@ -1125,8 +1095,8 @@ export default function StudentDashboard() {
                     onClick={() => setActiveTab(item.id)}
                     className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-semibold ${
                       activeTab === item.id
-                        ? "bg-[#082C8B] text-white"
-                        : "text-slate-600 hover:bg-blue-50 hover:text-[#082C8B]"
+                        ? "bg-gradient-to-br from-[#142D52] via-[#17345F] to-[#205078] text-white"
+                        : "text-slate-600 hover:bg-blue-50 hover:text-[#17345F]"
                     }`}
                   >
                     <Icon size={19} />
@@ -1135,42 +1105,15 @@ export default function StudentDashboard() {
                 );
               })}
 
-              <Link
-                href="/student/assessments"
-                className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-slate-600 transition hover:bg-blue-50 hover:text-[#082C8B]"
-              >
-                <ClipboardList size={19} />
-                <span className="flex-1">Examinations</span>
-                <ExternalLink size={14} />
-              </Link>
-
-              <Link
-                href="/student/exam-results"
-                className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-slate-600 transition hover:bg-blue-50 hover:text-[#082C8B]"
-              >
-                <Award size={19} />
-                <span className="flex-1">Examination Results</span>
-                <ExternalLink size={14} />
-              </Link>
-
-              <Link
-                href="/student/certificates"
-                className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-slate-600 transition hover:bg-blue-50 hover:text-[#082C8B]"
-              >
-                <GraduationCap size={19} />
-                <span className="flex-1">My Certificates</span>
-                <ExternalLink size={14} />
-              </Link>
-
               {/* NEW ZOOM LIVE CLASSES SIDEBAR LINK */}
 
               <Link
                 href="/student/live-classes"
-                className="flex items-center gap-3 rounded-xl border border-teal-100 bg-teal-50 px-4 py-3 text-sm font-bold text-[#082C8B] transition hover:border-[#12B6AE] hover:bg-teal-100"
+                className="flex items-center gap-3 rounded-xl border border-teal-100 bg-teal-50 px-4 py-3 text-sm font-bold text-[#17345F] transition hover:border-[#28AFA5] hover:bg-teal-100"
               >
                 <Video
                   size={19}
-                  className="text-[#12B6AE]"
+                  className="text-[#28AFA5]"
                 />
 
                 <span className="flex-1">
@@ -1184,14 +1127,14 @@ export default function StudentDashboard() {
 
             {/* LEARNING REMINDER */}
 
-            <div className="mt-8 rounded-xl bg-blue-50 p-4">
+            <div className="mt-8 rounded-2xl border border-blue-100/80 bg-[#F0F5FC] p-4">
 
               <GraduationCap
-                className="mb-2 text-[#082C8B]"
+                className="mb-2 text-[#17345F]"
                 size={25}
               />
 
-              <p className="text-sm font-bold text-[#082C8B]">
+              <p className="text-sm font-bold text-[#17345F]">
                 Keep Learning!
               </p>
 
@@ -1206,11 +1149,11 @@ export default function StudentDashboard() {
             <div className="mt-4 rounded-xl border border-teal-100 bg-teal-50 p-4">
 
               <Video
-                className="mb-2 text-[#12B6AE]"
+                className="mb-2 text-[#28AFA5]"
                 size={25}
               />
 
-              <p className="text-sm font-bold text-[#082C8B]">
+              <p className="text-sm font-bold text-[#17345F]">
                 Attend Live Classes
               </p>
 
@@ -1220,7 +1163,7 @@ export default function StudentDashboard() {
 
               <Link
                 href="/student/live-classes"
-                className="mt-4 flex items-center justify-center gap-2 rounded-lg bg-[#082C8B] px-3 py-2 text-xs font-bold text-white hover:bg-blue-900"
+                className="mt-4 flex items-center justify-center gap-2 rounded-lg bg-[#17345F] px-3 py-2 text-xs font-bold text-white hover:bg-blue-900"
               >
                 Open Zoom Classes
                 <ExternalLink size={14} />
@@ -1243,21 +1186,21 @@ export default function StudentDashboard() {
           ================================================= */}
 
           <div
-            className="relative mb-8 min-h-[300px] overflow-hidden rounded-3xl bg-[#082C8B] bg-cover bg-center shadow-xl md:min-h-[340px]"
+            className="relative mb-8 min-h-[300px] overflow-hidden rounded-[30px] bg-[#17345F] bg-cover bg-center shadow-2xl shadow-slate-900/15 md:min-h-[340px]"
             style={{
               backgroundImage:
-                "linear-gradient(90deg, rgba(8,44,139,0.94), rgba(8,44,139,0.65)), url('/images/medva-background.jpg')",
+                "linear-gradient(105deg, rgba(13,35,67,0.97) 0%, rgba(23,52,95,0.88) 55%, rgba(23,52,95,0.38) 100%), url('/images/medva-background.jpg')",
             }}
           >
 
             <div className="flex min-h-[300px] flex-col justify-center p-7 md:min-h-[340px] md:p-12">
 
-              <div className="mb-5 inline-flex w-fit items-center gap-2 rounded-full border border-white/30 bg-white/10 px-4 py-2 text-xs font-bold text-teal-200">
+              <div className="mb-5 inline-flex w-fit items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-[11px] font-bold tracking-[0.16em] text-teal-200 backdrop-blur-md">
                 <GraduationCap size={16} />
                 MEDCRAFT TELEHEALTH ACADEMY
               </div>
 
-              <h2 className="max-w-2xl text-3xl font-extrabold leading-tight text-white md:text-5xl">
+              <h2 className="max-w-2xl text-3xl font-extrabold leading-[1.08] tracking-tight text-white md:text-5xl lg:text-[3.4rem]">
                 Welcome back, {profile.full_name?.split(" ")[0] || "Student"}!
               </h2>
 
@@ -1269,7 +1212,7 @@ export default function StudentDashboard() {
 
                 <button
                   onClick={() => setActiveTab("courses")}
-                  className="flex items-center gap-2 rounded-xl bg-[#12B6AE] px-6 py-3 text-sm font-bold text-white"
+                  className="flex items-center gap-2 rounded-xl bg-[#28AFA5] px-6 py-3 shadow-lg shadow-teal-900/15 transition hover:-translate-y-0.5 hover:bg-[#219B92] text-sm font-bold text-white"
                 >
                   <BookOpen size={18} />
                   Continue Learning
@@ -1353,7 +1296,7 @@ export default function StudentDashboard() {
                   return (
                     <div
                       key={item.label}
-                      className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+                      className="rounded-[22px] border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,35,65,0.045)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_36px_rgba(15,35,65,0.08)]"
                     >
 
                       <div className="flex items-center justify-between">
@@ -1364,13 +1307,13 @@ export default function StudentDashboard() {
                             {item.label}
                           </p>
 
-                          <p className="mt-2 text-3xl font-extrabold text-[#082C8B]">
+                          <p className="mt-2 text-3xl font-extrabold text-[#17345F]">
                             {item.value}
                           </p>
 
                         </div>
 
-                        <div className="rounded-xl bg-blue-50 p-3 text-[#082C8B]">
+                        <div className="rounded-xl bg-blue-50 p-3 text-[#17345F]">
                           <Icon size={24} />
                         </div>
 
@@ -1382,48 +1325,9 @@ export default function StudentDashboard() {
 
               </div>
 
-              {/* EXAMINATIONS AND CERTIFICATES QUICK ACCESS */}
-              <div className="grid gap-4 md:grid-cols-3">
-                <Link
-                  href="/student/assessments"
-                  className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-[#12B6AE] hover:shadow-md"
-                >
-                  <div className="mb-3 inline-flex rounded-xl bg-blue-50 p-3 text-[#082C8B]">
-                    <ClipboardList size={23} />
-                  </div>
-                  <h3 className="font-extrabold text-[#082C8B]">Examinations</h3>
-                  <p className="mt-1 text-xs leading-5 text-slate-500">View available examinations and complete your assessments.</p>
-                  <span className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-[#12B6AE]">Open examinations <ExternalLink size={14} /></span>
-                </Link>
-
-                <Link
-                  href="/student/exam-results"
-                  className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-[#12B6AE] hover:shadow-md"
-                >
-                  <div className="mb-3 inline-flex rounded-xl bg-teal-50 p-3 text-[#12B6AE]">
-                    <Award size={23} />
-                  </div>
-                  <h3 className="font-extrabold text-[#082C8B]">Examination Results</h3>
-                  <p className="mt-1 text-xs leading-5 text-slate-500">Review your examination performance and published scores.</p>
-                  <span className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-[#12B6AE]">View results <ExternalLink size={14} /></span>
-                </Link>
-
-                <Link
-                  href="/student/certificates"
-                  className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-[#12B6AE] hover:shadow-md"
-                >
-                  <div className="mb-3 inline-flex rounded-xl bg-amber-50 p-3 text-amber-700">
-                    <GraduationCap size={23} />
-                  </div>
-                  <h3 className="font-extrabold text-[#082C8B]">My Certificates</h3>
-                  <p className="mt-1 text-xs leading-5 text-slate-500">Access issued certificates, download them and share verification links.</p>
-                  <span className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-[#12B6AE]">View certificates <ExternalLink size={14} /></span>
-                </Link>
-              </div>
-
               {/* LEARNING PROGRESS */}
 
-              <div className="rounded-2xl bg-[#082C8B] p-6 text-white md:p-8">
+              <div className="rounded-2xl relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#142D52] via-[#17345F] to-[#205078] p-7 text-white shadow-xl shadow-slate-900/10 md:p-9">
 
                 <p className="text-sm font-semibold text-teal-200">
                   YOUR LEARNING JOURNEY
@@ -1460,7 +1364,7 @@ export default function StudentDashboard() {
                 <div className="mt-6 h-3 overflow-hidden rounded-full bg-blue-950">
 
                   <div
-                    className="h-full rounded-full bg-[#12B6AE] transition-all"
+                    className="h-full rounded-full bg-[#28AFA5] transition-all"
                     style={{
                       width: `${progressPercentage}%`,
                     }}
@@ -1470,7 +1374,7 @@ export default function StudentDashboard() {
 
                 <button
                   onClick={() => setActiveTab("courses")}
-                  className="mt-6 rounded-lg bg-white px-5 py-3 text-sm font-bold text-[#082C8B]"
+                  className="mt-6 rounded-lg bg-white px-5 py-3 text-sm font-bold text-[#17345F]"
                 >
                   Continue Learning
                 </button>
@@ -1483,9 +1387,9 @@ export default function StudentDashboard() {
 
                 {/* MY PROGRAMME */}
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-6">
+                <div className="rounded-[24px] border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,35,65,0.045)]">
 
-                  <h2 className="mb-5 font-bold text-[#082C8B]">
+                  <h2 className="mb-5 font-bold text-[#17345F]">
                     My Programme
                   </h2>
 
@@ -1530,7 +1434,7 @@ export default function StudentDashboard() {
                       return (
                         <div
                           key={course.id}
-                          className="mb-4 rounded-xl bg-slate-50 p-4"
+                          className="mb-4 rounded-2xl border border-slate-100 bg-[#F6F8FC] p-4"
                         >
 
                           <h3 className="font-bold text-slate-800">
@@ -1559,7 +1463,7 @@ export default function StudentDashboard() {
                           <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200">
 
                             <div
-                              className="h-full rounded-full bg-[#12B6AE]"
+                              className="h-full rounded-full bg-[#28AFA5]"
                               style={{
                                 width: `${coursePercentage}%`,
                               }}
@@ -1569,7 +1473,7 @@ export default function StudentDashboard() {
 
                           <Link
                             href={`/student/learn/${course.id}`}
-                            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#082C8B] px-5 py-3 text-sm font-bold text-white hover:bg-blue-900"
+                            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#17345F] px-5 py-3 text-sm font-bold text-white hover:bg-blue-900"
                           >
                             <BookOpen size={18} />
                             Continue Learning
@@ -1589,15 +1493,15 @@ export default function StudentDashboard() {
 
                 {/* EXISTING COURSE LIVE SESSIONS */}
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-6">
+                <div className="rounded-[24px] border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,35,65,0.045)]">
 
                   <div className="mb-5 flex items-center justify-between">
 
-                    <h2 className="font-bold text-[#082C8B]">
+                    <h2 className="font-bold text-[#17345F]">
                       Course Live Sessions
                     </h2>
 
-                    <CalendarDays className="text-[#12B6AE]" />
+                    <CalendarDays className="text-[#28AFA5]" />
 
                   </div>
 
@@ -1630,7 +1534,7 @@ export default function StudentDashboard() {
                           href={lesson.zoom_meeting_url || "#"}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#12B6AE] px-4 py-2 text-sm font-bold text-white"
+                          className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#28AFA5] px-4 py-2 text-sm font-bold text-white"
                         >
                           Join Course Session
                           <ExternalLink size={15} />
@@ -1644,7 +1548,7 @@ export default function StudentDashboard() {
 
                   <div className="mt-5 rounded-xl border border-teal-100 bg-teal-50 p-4">
 
-                    <h3 className="font-bold text-[#082C8B]">
+                    <h3 className="font-bold text-[#17345F]">
                       Scheduled Zoom Classes
                     </h3>
 
@@ -1654,7 +1558,7 @@ export default function StudentDashboard() {
 
                     <Link
                       href="/student/live-classes"
-                      className="mt-4 flex items-center justify-center gap-2 rounded-lg bg-[#082C8B] px-4 py-3 text-sm font-bold text-white hover:bg-blue-900"
+                      className="mt-4 flex items-center justify-center gap-2 rounded-lg bg-[#17345F] px-4 py-3 text-sm font-bold text-white hover:bg-blue-900"
                     >
                       View Zoom Schedule
                       <Video size={17} />
@@ -1668,17 +1572,17 @@ export default function StudentDashboard() {
               </div>
 
               {/* COHORT ZOOM CLASSES - LIVE LINKS FROM THE COHORT API */}
-              <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <section className="overflow-hidden rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,35,65,0.045)] shadow-sm">
                 <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:p-6">
                   <div>
-                    <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#12B6AE]">Your cohort timetable</p>
-                    <h2 className="mt-1 text-xl font-extrabold text-[#082C8B]">Zoom Live Classes</h2>
+                    <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#28AFA5]">Your cohort timetable</p>
+                    <h2 className="mt-1 text-xl font-extrabold text-[#17345F]">Zoom Live Classes</h2>
                     <p className="mt-1 text-sm text-slate-500">Your scheduled and currently running cohort sessions appear here.</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setActiveTab("zoom")}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#082C8B] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-blue-900"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#17345F] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-blue-900"
                   >
                     View all classes <ExternalLink size={15}/>
                   </button>
@@ -1704,11 +1608,11 @@ export default function StudentDashboard() {
                             </span>
                             {isLive && <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500"/>}
                           </div>
-                          <h3 className="mt-3 line-clamp-2 font-extrabold text-[#082C8B]">{item.title}</h3>
+                          <h3 className="mt-3 line-clamp-2 font-extrabold text-[#17345F]">{item.title}</h3>
                           <p className="mt-2 flex items-center gap-2 text-xs leading-5 text-slate-500"><CalendarDays size={14}/>{formatCohortClassDate(item.start_time || item.scheduled_at)}</p>
                           <p className="mt-1 flex items-center gap-2 text-xs text-slate-500"><Clock size={14}/>{item.duration_minutes || 60} minutes</p>
                           {item.join_url ? (
-                            <a href={item.join_url} target="_blank" rel="noopener noreferrer" className={`mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-extrabold text-white ${isLive ? "bg-rose-600 hover:bg-rose-700" : "bg-[#082C8B] hover:bg-blue-900"}`}>
+                            <a href={item.join_url} target="_blank" rel="noopener noreferrer" className={`mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-extrabold text-white ${isLive ? "bg-rose-600 hover:bg-rose-700" : "bg-[#17345F] hover:bg-blue-900"}`}>
                               <Video size={16}/>{isLive ? "Join live class" : "Open Zoom link"}<ExternalLink size={14}/>
                             </a>
                           ) : (
@@ -1723,17 +1627,17 @@ export default function StudentDashboard() {
 
               {/* QUICK ACCESS */}
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-6">
+              <div className="rounded-[24px] border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,35,65,0.045)]">
 
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
 
-                  <h2 className="font-bold text-[#082C8B]">
+                  <h2 className="font-bold text-[#17345F]">
                     Quick Access
                   </h2>
 
                   <Link
                     href="/student/certificates"
-                    className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-[#082C8B] hover:border-[#12B6AE] hover:bg-teal-50"
+                    className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-[#17345F] hover:border-[#28AFA5] hover:bg-teal-50"
                   >
                     <Award size={18} />
                     My Certificates
@@ -1747,10 +1651,10 @@ export default function StudentDashboard() {
 
                   <button
                     onClick={() => setActiveTab("courses")}
-                    className="flex items-center gap-3 rounded-xl border border-slate-200 p-4 text-left font-semibold hover:border-[#12B6AE] hover:bg-teal-50"
+                    className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 transition hover:border-[#28AFA5]/50 hover:shadow-md text-left font-semibold hover:border-[#28AFA5] hover:bg-teal-50"
                   >
                     <BookOpen
-                      className="text-[#082C8B]"
+                      className="text-[#17345F]"
                       size={21}
                     />
 
@@ -1763,10 +1667,10 @@ export default function StudentDashboard() {
 
                   <Link
                     href="/student/live-classes"
-                    className="flex items-center gap-3 rounded-xl border border-teal-200 bg-teal-50 p-4 text-left font-semibold text-[#082C8B] hover:border-[#12B6AE] hover:bg-teal-100"
+                    className="flex items-center gap-3 rounded-xl border border-teal-200 bg-teal-50 p-4 text-left font-semibold text-[#17345F] hover:border-[#28AFA5] hover:bg-teal-100"
                   >
                     <Video
-                      className="text-[#12B6AE]"
+                      className="text-[#28AFA5]"
                       size={21}
                     />
 
@@ -1780,10 +1684,10 @@ export default function StudentDashboard() {
 
                   <button
                     onClick={() => setActiveTab("live")}
-                    className="flex items-center gap-3 rounded-xl border border-slate-200 p-4 text-left font-semibold hover:border-[#12B6AE] hover:bg-teal-50"
+                    className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 transition hover:border-[#28AFA5]/50 hover:shadow-md text-left font-semibold hover:border-[#28AFA5] hover:bg-teal-50"
                   >
                     <CalendarDays
-                      className="text-[#082C8B]"
+                      className="text-[#17345F]"
                       size={21}
                     />
 
@@ -1796,10 +1700,10 @@ export default function StudentDashboard() {
 
                   <button
                     onClick={() => setActiveTab("recordings")}
-                    className="flex items-center gap-3 rounded-xl border border-slate-200 p-4 text-left font-semibold hover:border-[#12B6AE] hover:bg-teal-50"
+                    className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 transition hover:border-[#28AFA5]/50 hover:shadow-md text-left font-semibold hover:border-[#28AFA5] hover:bg-teal-50"
                   >
                     <PlayCircle
-                      className="text-[#082C8B]"
+                      className="text-[#17345F]"
                       size={21}
                     />
 
@@ -1811,18 +1715,18 @@ export default function StudentDashboard() {
                   {/* COHORT ZOOM CLASSES */}
                   <button
                     onClick={() => setActiveTab("zoom")}
-                    className="flex items-center gap-3 rounded-xl border border-teal-200 bg-teal-50 p-4 text-left font-semibold text-[#082C8B] hover:border-[#12B6AE] hover:bg-teal-100"
+                    className="flex items-center gap-3 rounded-xl border border-teal-200 bg-teal-50 p-4 text-left font-semibold text-[#17345F] hover:border-[#28AFA5] hover:bg-teal-100"
                   >
-                    <Video className="text-[#12B6AE]" size={21}/>
+                    <Video className="text-[#28AFA5]" size={21}/>
                     <span className="text-sm">Zoom Live Classes</span>
                   </button>
 
                   {/* CLASS MATERIALS */}
                   <button
                     onClick={() => setActiveTab("materials")}
-                    className="flex items-center gap-3 rounded-xl border border-slate-200 p-4 text-left font-semibold hover:border-[#12B6AE] hover:bg-teal-50"
+                    className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 transition hover:border-[#28AFA5]/50 hover:shadow-md text-left font-semibold hover:border-[#28AFA5] hover:bg-teal-50"
                   >
-                    <FileText className="text-[#082C8B]" size={21}/>
+                    <FileText className="text-[#17345F]" size={21}/>
                     <span className="text-sm">Class Materials</span>
                   </button>
 
@@ -1830,10 +1734,10 @@ export default function StudentDashboard() {
 
                   <button
                     onClick={() => setActiveTab("assessments")}
-                    className="flex items-center gap-3 rounded-xl border border-slate-200 p-4 text-left font-semibold hover:border-[#12B6AE] hover:bg-teal-50"
+                    className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 transition hover:border-[#28AFA5]/50 hover:shadow-md text-left font-semibold hover:border-[#28AFA5] hover:bg-teal-50"
                   >
                     <ClipboardList
-                      className="text-[#082C8B]"
+                      className="text-[#17345F]"
                       size={21}
                     />
 
@@ -1857,7 +1761,7 @@ export default function StudentDashboard() {
 
             <div className="space-y-6">
 
-              <h2 className="text-xl font-bold text-[#082C8B]">
+              <h2 className="text-xl font-bold text-[#17345F]">
                 My Courses and Lessons
               </h2>
 
@@ -1877,12 +1781,12 @@ export default function StudentDashboard() {
                 return (
                   <div
                     key={course.id}
-                    className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
+                    className="overflow-hidden rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,35,65,0.045)]"
                   >
 
                     <div className="bg-blue-50 p-6">
 
-                      <h3 className="text-xl font-bold text-[#082C8B]">
+                      <h3 className="text-xl font-bold text-[#17345F]">
                         {course.title}
                       </h3>
 
@@ -1934,7 +1838,7 @@ export default function StudentDashboard() {
                                 return (
                                   <div
                                     key={lesson.id}
-                                    className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center"
+                                    className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 transition hover:border-[#28AFA5]/50 hover:shadow-md sm:flex-row sm:items-center"
                                   >
 
                                     <div className="flex items-start gap-3">
@@ -1974,7 +1878,7 @@ export default function StudentDashboard() {
                                           href={lesson.video_url}
                                           target="_blank"
                                           rel="noopener noreferrer"
-                                          className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-bold text-[#082C8B]"
+                                          className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-bold text-[#17345F]"
                                         >
                                           Open Lesson
                                         </a>
@@ -2037,11 +1941,11 @@ export default function StudentDashboard() {
             <div className="space-y-6">
               <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
                 <div>
-                  <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#12B6AE]">Your active cohort</p>
-                  <h2 className="mt-1 text-2xl font-extrabold text-[#082C8B]">Zoom Live Classes</h2>
+                  <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#28AFA5]">Your active cohort</p>
+                  <h2 className="mt-1 text-2xl font-extrabold text-[#17345F]">Zoom Live Classes</h2>
                   <p className="mt-2 text-sm text-slate-500">Join the same cohort Zoom meeting link shared by your instructor.</p>
                 </div>
-                <Link href="/student/live-classes" className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-[#082C8B] hover:border-[#12B6AE]">
+                <Link href="/student/live-classes" className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200/80 bg-white shadow-sm px-4 py-2.5 text-sm font-bold text-[#17345F] hover:border-[#28AFA5]">
                   Open full timetable <ExternalLink size={15}/>
                 </Link>
               </div>
@@ -2049,9 +1953,9 @@ export default function StudentDashboard() {
               {cohortLiveClassesError && <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{cohortLiveClassesError}</div>}
 
               {cohortLiveClasses.length === 0 ? (
-                <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
+                <div className="rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,35,65,0.045)] p-10 text-center">
                   <Video size={42} className="mx-auto text-slate-300"/>
-                  <h3 className="mt-3 font-bold text-[#082C8B]">No Zoom classes available yet</h3>
+                  <h3 className="mt-3 font-bold text-[#17345F]">No Zoom classes available yet</h3>
                   <p className="mt-2 text-sm text-slate-500">When an administrator schedules a class for your cohort, its joining link and timetable will appear here.</p>
                 </div>
               ) : (
@@ -2059,20 +1963,20 @@ export default function StudentDashboard() {
                   {cohortLiveClasses.map((item) => {
                     const isLive = String(item.status).toLowerCase() === "live";
                     return (
-                      <article key={item.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                        <div className={`flex items-center justify-between gap-3 px-5 py-4 ${isLive ? "bg-rose-600 text-white" : "bg-[#082C8B] text-white"}`}>
+                      <article key={item.id} className="overflow-hidden rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,35,65,0.045)] shadow-sm">
+                        <div className={`flex items-center justify-between gap-3 px-5 py-4 ${isLive ? "bg-rose-600 text-white" : "bg-gradient-to-br from-[#142D52] via-[#17345F] to-[#205078] text-white"}`}>
                           <span className="text-xs font-extrabold uppercase tracking-wider">{isLive ? "Instructor online" : "Upcoming session"}</span>
                           <span className={`rounded-full px-3 py-1 text-[10px] font-extrabold ${isLive ? "bg-white text-rose-700" : "bg-white/15 text-white"}`}>{isLive ? "LIVE NOW" : "SCHEDULED"}</span>
                         </div>
                         <div className="p-5">
-                          <h3 className="text-lg font-extrabold text-[#082C8B]">{item.title}</h3>
+                          <h3 className="text-lg font-extrabold text-[#17345F]">{item.title}</h3>
                           {item.description && <p className="mt-2 text-sm leading-6 text-slate-600">{item.description}</p>}
-                          <div className="mt-4 grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">
-                            <div className="flex items-start gap-2 text-sm text-slate-600"><CalendarDays size={17} className="mt-0.5 shrink-0 text-[#12B6AE]"/><span>{formatCohortClassDate(item.start_time || item.scheduled_at)}</span></div>
-                            <div className="flex items-center gap-2 text-sm text-slate-600"><Clock size={17} className="shrink-0 text-[#12B6AE]"/><span>{item.duration_minutes || 60} minutes</span></div>
+                          <div className="mt-4 grid gap-3 rounded-2xl border border-slate-100 bg-[#F6F8FC] p-4 sm:grid-cols-2">
+                            <div className="flex items-start gap-2 text-sm text-slate-600"><CalendarDays size={17} className="mt-0.5 shrink-0 text-[#28AFA5]"/><span>{formatCohortClassDate(item.start_time || item.scheduled_at)}</span></div>
+                            <div className="flex items-center gap-2 text-sm text-slate-600"><Clock size={17} className="shrink-0 text-[#28AFA5]"/><span>{item.duration_minutes || 60} minutes</span></div>
                           </div>
                           {item.join_url ? (
-                            <a href={item.join_url} target="_blank" rel="noopener noreferrer" className={`mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-4 text-sm font-extrabold text-white transition ${isLive ? "bg-rose-600 hover:bg-rose-700" : "bg-[#082C8B] hover:bg-blue-900"}`}>
+                            <a href={item.join_url} target="_blank" rel="noopener noreferrer" className={`mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-4 text-sm font-extrabold text-white transition ${isLive ? "bg-rose-600 hover:bg-rose-700" : "bg-[#17345F] hover:bg-blue-900"}`}>
                               <Video size={19}/>{isLive ? "Join Zoom class now" : "Open cohort Zoom link"}<ExternalLink size={16}/>
                             </a>
                           ) : <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">The joining link has not been made available. Please contact the academy.</p>}
@@ -2091,37 +1995,37 @@ export default function StudentDashboard() {
           {activeTab === "materials" && (
             <div className="space-y-6">
               <div>
-                <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#12B6AE]">Your learning library</p>
-                <h2 className="mt-1 text-2xl font-extrabold text-[#082C8B]">Class Materials</h2>
+                <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#28AFA5]">Your learning library</p>
+                <h2 className="mt-1 text-2xl font-extrabold text-[#17345F]">Class Materials</h2>
                 <p className="mt-2 text-sm text-slate-500">PDF notes, slide decks and other materials shared for your cohort's classes.</p>
               </div>
 
               {classResourcesError && <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{classResourcesError}</div>}
 
               {cohortMaterials.length === 0 ? (
-                <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
+                <div className="rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,35,65,0.045)] p-10 text-center">
                   <FileText size={42} className="mx-auto text-slate-300"/>
-                  <h3 className="mt-3 font-bold text-[#082C8B]">No class materials available yet</h3>
+                  <h3 className="mt-3 font-bold text-[#17345F]">No class materials available yet</h3>
                   <p className="mt-2 text-sm text-slate-500">PDF notes and slides published by your instructor will appear here automatically.</p>
                   {classResourcesMessage && <p className="mx-auto mt-3 max-w-2xl text-xs leading-5 text-slate-400">{classResourcesMessage}</p>}
                 </div>
               ) : (
                 <div className="grid gap-4 md:grid-cols-2">
                   {cohortMaterials.map((resource) => (
-                    <article key={resource.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <article key={resource.id} className="rounded-[22px] border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,35,65,0.045)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_36px_rgba(15,35,65,0.08)]">
                       <div className="flex items-start gap-4">
-                        <div className="rounded-xl bg-blue-50 p-3 text-[#082C8B]"><FileText size={25}/></div>
+                        <div className="rounded-xl bg-blue-50 p-3 text-[#17345F]"><FileText size={25}/></div>
                         <div className="min-w-0 flex-1">
                           <span className="rounded-full bg-teal-50 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-teal-800">{resource.resource_type === "slides" ? "Slides" : "PDF / Class Material"}</span>
-                          <h3 className="mt-3 font-extrabold text-[#082C8B]">{resource.title}</h3>
+                          <h3 className="mt-3 font-extrabold text-[#17345F]">{resource.title}</h3>
                           <p className="mt-1 text-xs text-slate-500">{resource.class_title}</p>
                           {resource.description && <p className="mt-2 text-sm leading-6 text-slate-600">{resource.description}</p>}
                           <p className="mt-2 text-xs text-slate-400">{resource.original_file_name}</p>
                         </div>
                       </div>
                       <div className="mt-5 flex flex-wrap gap-2">
-                        <a href={resource.signed_url} target="_blank" rel="noopener noreferrer" className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#082C8B] px-4 py-3 text-sm font-bold text-white hover:bg-blue-900"><FileText size={16}/> Open material</a>
-                        <a href={resource.download_url} download={resource.original_file_name} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-[#082C8B] hover:border-[#12B6AE]"><ExternalLink size={15}/> Download</a>
+                        <a href={resource.signed_url} target="_blank" rel="noopener noreferrer" className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#17345F] px-4 py-3 shadow-sm text-sm font-bold text-white hover:bg-blue-900"><FileText size={16}/> Open material</a>
+                        <a href={resource.download_url} download={resource.original_file_name} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-[#17345F] hover:border-[#28AFA5]"><ExternalLink size={15}/> Download</a>
                       </div>
                     </article>
                   ))}
@@ -2138,7 +2042,7 @@ export default function StudentDashboard() {
 
             <div className="space-y-5">
 
-              <h2 className="text-xl font-bold text-[#082C8B]">
+              <h2 className="text-xl font-bold text-[#17345F]">
                 Your Live Sessions
               </h2>
 
@@ -2154,7 +2058,7 @@ export default function StudentDashboard() {
 
                 <Link
                   href="/student/live-classes"
-                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#082C8B] px-5 py-3 text-sm font-bold text-white"
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#17345F] px-5 py-3 text-sm font-bold text-white"
                 >
                   View Zoom Live Classes
                   <ExternalLink size={16} />
@@ -2168,14 +2072,14 @@ export default function StudentDashboard() {
 
               {cohortLiveClasses.length > 0 && (
                 <div className="space-y-4">
-                  <h3 className="font-extrabold text-[#082C8B]">Cohort Zoom Timetable</h3>
+                  <h3 className="font-extrabold text-[#17345F]">Cohort Zoom Timetable</h3>
                   {cohortLiveClasses.map((item) => {
                     const isLive = String(item.status).toLowerCase() === "live";
                     return (
-                      <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                      <article key={item.id} className="rounded-[22px] border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,35,65,0.045)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_36px_rgba(15,35,65,0.08)]">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <h4 className="font-extrabold text-[#082C8B]">{item.title}</h4>
+                            <h4 className="font-extrabold text-[#17345F]">{item.title}</h4>
                             {item.description && <p className="mt-2 text-sm leading-6 text-slate-600">{item.description}</p>}
                             <p className="mt-3 flex items-center gap-2 text-sm text-slate-500"><CalendarDays size={16}/>{formatCohortClassDate(item.start_time || item.scheduled_at)}</p>
                             <p className="mt-1 flex items-center gap-2 text-sm text-slate-500"><Clock size={16}/>{item.duration_minutes || 60} minutes</p>
@@ -2183,7 +2087,7 @@ export default function StudentDashboard() {
                           <span className={`rounded-full px-3 py-1 text-xs font-extrabold ${isLive ? "bg-rose-100 text-rose-700" : "bg-blue-100 text-blue-800"}`}>{isLive ? "LIVE NOW" : "SCHEDULED"}</span>
                         </div>
                         {item.join_url && (
-                          <a href={item.join_url} target="_blank" rel="noopener noreferrer" className={`mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-extrabold text-white sm:w-auto ${isLive ? "bg-rose-600 hover:bg-rose-700" : "bg-[#082C8B] hover:bg-blue-900"}`}>
+                          <a href={item.join_url} target="_blank" rel="noopener noreferrer" className={`mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-extrabold text-white sm:w-auto ${isLive ? "bg-rose-600 hover:bg-rose-700" : "bg-[#17345F] hover:bg-blue-900"}`}>
                             <Video size={17}/>{isLive ? "Join Zoom Class Now" : "Open Zoom Joining Link"}<ExternalLink size={15}/>
                           </a>
                         )}
@@ -2220,10 +2124,10 @@ export default function StudentDashboard() {
 
                     <div
                       key={lesson.id}
-                      className="rounded-2xl border border-slate-200 bg-white p-6"
+                      className="rounded-[24px] border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,35,65,0.045)]"
                     >
 
-                      <h3 className="font-bold text-[#082C8B]">
+                      <h3 className="font-bold text-[#17345F]">
                         {lesson.title}
                       </h3>
 
@@ -2249,7 +2153,7 @@ export default function StudentDashboard() {
                         href={lesson.zoom_meeting_url || "#"}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#082C8B] px-5 py-3 text-sm font-bold text-white"
+                        className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#17345F] px-5 py-3 text-sm font-bold text-white"
                       >
                         Join Live Zoom Session
                         <ExternalLink size={16} />
@@ -2270,7 +2174,7 @@ export default function StudentDashboard() {
 
             <div className="space-y-5">
 
-              <h2 className="text-xl font-bold text-[#082C8B]">
+              <h2 className="text-xl font-bold text-[#17345F]">
                 Recorded Training Sessions
               </h2>
 
@@ -2286,7 +2190,7 @@ export default function StudentDashboard() {
 
               {recordedLessons.length === 0 && cohortRecordings.length === 0 ? (
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
+                <div className="rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,35,65,0.045)] p-10 text-center">
 
                   <PlayCircle
                     className="mx-auto mb-3 text-slate-300"
@@ -2306,11 +2210,11 @@ export default function StudentDashboard() {
               ) : (
                 <>
                   {cohortRecordings.map((resource) => (
-                    <article key={resource.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                    <article key={resource.id} className="overflow-hidden rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,35,65,0.045)] shadow-sm">
                       <div className="flex flex-col justify-between gap-2 border-b border-slate-100 p-5 sm:flex-row sm:items-start">
                         <div>
                           <span className="rounded-full bg-teal-50 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-teal-800">Published cohort recording</span>
-                          <h3 className="mt-3 text-lg font-extrabold text-[#082C8B]">{resource.title}</h3>
+                          <h3 className="mt-3 text-lg font-extrabold text-[#17345F]">{resource.title}</h3>
                           <p className="mt-1 text-sm text-slate-500">{resource.class_title}</p>
                           {resource.description && <p className="mt-2 text-sm leading-6 text-slate-600">{resource.description}</p>}
                         </div>
@@ -2323,7 +2227,7 @@ export default function StudentDashboard() {
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-3 p-4">
                         <span className="text-xs text-slate-500">{resource.original_file_name}</span>
-                        <a href={resource.download_url} download={resource.original_file_name} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-[#082C8B] hover:border-[#12B6AE]"><ExternalLink size={15}/> Download recording</a>
+                        <a href={resource.download_url} download={resource.original_file_name} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-[#17345F] hover:border-[#28AFA5]"><ExternalLink size={15}/> Download recording</a>
                       </div>
                     </article>
                   ))}
@@ -2332,12 +2236,12 @@ export default function StudentDashboard() {
 
                   <div
                     key={lesson.id}
-                    className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center"
+                    className="flex flex-col justify-between gap-4 rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,35,65,0.045)] p-5 sm:flex-row sm:items-center"
                   >
 
                     <div className="flex items-start gap-3">
 
-                      <div className="rounded-xl bg-teal-50 p-3 text-[#12B6AE]">
+                      <div className="rounded-xl bg-teal-50 p-3 text-[#28AFA5]">
                         <PlayCircle size={25} />
                       </div>
 
@@ -2363,7 +2267,7 @@ export default function StudentDashboard() {
                       href={lesson.recording_url || "#"}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#12B6AE] px-5 py-3 text-sm font-bold text-white"
+                      className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#28AFA5] px-5 py-3 text-sm font-bold text-white"
                     >
                       Watch Recording
                       <PlayCircle size={17} />
@@ -2387,11 +2291,11 @@ export default function StudentDashboard() {
 
               <div>
 
-                <p className="text-sm font-semibold text-[#12B6AE]">
+                <p className="text-sm font-semibold text-[#28AFA5]">
                   TEST YOUR KNOWLEDGE
                 </p>
 
-                <h2 className="mt-2 text-2xl font-extrabold text-[#082C8B]">
+                <h2 className="mt-2 text-2xl font-extrabold text-[#17345F]">
                   My Assessments
                 </h2>
 
@@ -2403,14 +2307,14 @@ export default function StudentDashboard() {
 
               {assessments.length === 0 ? (
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
+                <div className="rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,35,65,0.045)] p-10 text-center">
 
                   <ClipboardList
                     className="mx-auto mb-3 text-slate-300"
                     size={45}
                   />
 
-                  <h3 className="font-bold text-[#082C8B]">
+                  <h3 className="font-bold text-[#17345F]">
                     No Assessments Available
                   </h3>
 
@@ -2434,12 +2338,12 @@ export default function StudentDashboard() {
                     return (
                       <div
                         key={assessment.id}
-                        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+                        className="rounded-[24px] border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,35,65,0.045)] shadow-sm"
                       >
 
                         <div className="mb-5 flex items-start justify-between">
 
-                          <div className="rounded-xl bg-blue-50 p-3 text-[#082C8B]">
+                          <div className="rounded-xl bg-blue-50 p-3 text-[#17345F]">
                             <ClipboardList size={25} />
                           </div>
 
@@ -2449,7 +2353,7 @@ export default function StudentDashboard() {
 
                         </div>
 
-                        <h3 className="text-lg font-bold text-[#082C8B]">
+                        <h3 className="text-lg font-bold text-[#17345F]">
                           {assessment.title}
                         </h3>
 
@@ -2519,7 +2423,7 @@ export default function StudentDashboard() {
 
                         <Link
                           href={`/student/assessments/${assessment.id}`}
-                          className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#082C8B] px-5 py-3 text-sm font-bold text-white hover:bg-blue-900"
+                          className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#17345F] px-5 py-3 text-sm font-bold text-white hover:bg-blue-900"
                         >
                           {existingResult
                             ? "View Assessment"
@@ -2546,7 +2450,7 @@ export default function StudentDashboard() {
 
             <div className="space-y-6">
 
-              <h2 className="text-2xl font-extrabold text-[#082C8B]">
+              <h2 className="text-2xl font-extrabold text-[#17345F]">
                 My Assessment Results
               </h2>
 
@@ -2556,14 +2460,14 @@ export default function StudentDashboard() {
 
               {results.length === 0 ? (
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
+                <div className="rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,35,65,0.045)] p-10 text-center">
 
                   <Award
                     className="mx-auto mb-3 text-slate-300"
                     size={45}
                   />
 
-                  <h3 className="font-bold text-[#082C8B]">
+                  <h3 className="font-bold text-[#17345F]">
                     No Results Available
                   </h3>
 
@@ -2592,10 +2496,10 @@ export default function StudentDashboard() {
                   return (
                     <div
                       key={result.id}
-                      className="rounded-xl border border-slate-200 bg-white p-5"
+                      className="rounded-2xl border border-slate-200/80 bg-white shadow-sm p-5"
                     >
 
-                      <h3 className="font-bold text-[#082C8B]">
+                      <h3 className="font-bold text-[#17345F]">
                         {assessment?.title || "Assessment"}
                       </h3>
 
@@ -2679,7 +2583,7 @@ export default function StudentDashboard() {
                 void loadDashboard();
               }}
               disabled={loading}
-              className="flex items-center gap-2 text-sm font-semibold text-[#082C8B] hover:text-[#12B6AE] disabled:opacity-50"
+              className="flex items-center gap-2 text-sm font-semibold text-[#17345F] hover:text-[#28AFA5] disabled:opacity-50"
             >
               <RefreshCw
                 size={16}
@@ -2697,21 +2601,21 @@ export default function StudentDashboard() {
 
     
       <div className="mx-auto mt-6 w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        <Link href="/student/skills-lab" className="group flex items-center justify-between gap-4 rounded-2xl border border-teal-100 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-[#12B6AE] hover:shadow-md">
+        <Link href="/student/skills-lab" className="group flex items-center justify-between gap-4 rounded-2xl border border-teal-100 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-[#28AFA5] hover:shadow-md">
           <div>
-            <p className="font-extrabold text-[#082C8B]">Interactive Medical Skills Lab</p>
+            <p className="font-extrabold text-[#17345F]">Interactive Medical Skills Lab</p>
             <p className="mt-1 text-xs text-slate-500">Practise fictional patient-intake, EHR documentation and telehealth support scenarios.</p>
           </div>
-          <span className="shrink-0 text-sm font-bold text-[#12B6AE] group-hover:translate-x-1">Explore Skills Lab â†’</span>
+          <span className="shrink-0 text-sm font-bold text-[#28AFA5] group-hover:translate-x-1">Explore Skills Lab →</span>
         </Link>
       </div>
       <div className="mx-auto mt-6 w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        <Link href="/student/career" className="group flex items-center justify-between gap-4 rounded-2xl border border-teal-100 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-[#12B6AE] hover:shadow-md">
+        <Link href="/student/career" className="group flex items-center justify-between gap-4 rounded-2xl border border-teal-100 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-[#28AFA5] hover:shadow-md">
           <div>
-            <p className="font-extrabold text-[#082C8B]">Career Launch & Job Board</p>
+            <p className="font-extrabold text-[#17345F]">Career Launch & Job Board</p>
             <p className="mt-1 text-xs text-slate-500">Explore academy-approved opportunities and track your job applications.</p>
           </div>
-          <span className="shrink-0 text-sm font-bold text-[#12B6AE] group-hover:translate-x-1">Explore &rarr;</span>
+          <span className="shrink-0 text-sm font-bold text-[#28AFA5] group-hover:translate-x-1">Explore &rarr;</span>
         </Link>
       </div>
       <div className="mx-auto mt-6 w-full max-w-7xl px-4 sm:px-8">
@@ -2724,11 +2628,11 @@ export default function StudentDashboard() {
               <Trophy size={23} />
             </div>
             <div>
-              <p className="font-extrabold text-[#082C8B]">My Learning Achievements</p>
+              <p className="font-extrabold text-[#17345F]">My Learning Achievements</p>
               <p className="mt-1 text-xs text-slate-500">Earn XP, build learning streaks and unlock badges.</p>
             </div>
           </div>
-          <span className="text-sm font-bold text-[#12B6AE] transition group-hover:translate-x-1">Explore →</span>
+          <span className="text-sm font-bold text-[#28AFA5] transition group-hover:translate-x-1">Explore →</span>
         </Link>
       </div></main>
   );
