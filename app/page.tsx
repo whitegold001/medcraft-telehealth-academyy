@@ -2180,7 +2180,7 @@ export default function HomePage() {
         <div className="border-t border-white/10">
           <div className="mx-auto flex max-w-7xl flex-col justify-between gap-3 px-5 py-7 text-xs text-blue-300 sm:flex-row lg:px-8">
             <p>
-              © {new Date().getFullYear()} MedCraft Telehealth Academy.
+             © 2026 MedCraft Telehealth Academy.
               All rights reserved.
             </p>
 
