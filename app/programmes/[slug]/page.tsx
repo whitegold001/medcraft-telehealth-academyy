@@ -469,7 +469,8 @@ const programmeLinks = [
 
 function ProgrammeHeader() {
   return (
-    <header className="sticky top-0 z-50 border-b border-slate-100 bg-white/95 shadow-sm backdrop-blur-xl">
+   
+<header className="relative z-40 w-full border-b border-slate-100 bg-white shadow-sm">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-3 lg:px-8">
 
         <Link href="/" className="shrink-0">
@@ -694,10 +695,9 @@ function ProgrammeFooter() {
       <div className="border-t border-white/10">
         <div className="mx-auto flex max-w-7xl flex-col justify-between gap-3 px-5 py-7 text-xs text-blue-300 sm:flex-row lg:px-8">
 
-          <p>
-            © {new Date().getFullYear()} MedCraft Telehealth Academy.
-            All rights reserved.
-          </p>
+ <p>
+  © 2026 MedCraft Telehealth Academy. All rights reserved.
+</p>
 
           <p>
             Bridging Skills to Virtual Healthcare.
