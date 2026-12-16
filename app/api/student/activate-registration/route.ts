@@ -1,18 +1,10 @@
 
-import {
-  connection,
-  NextResponse,
-} from "next/server";
+import "server-only";
 
+import { connection, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-
-import {
-  createClient as createSupabaseAdmin,
-} from "@supabase/supabase-js";
-
-import {
-  verifyPaystackTransaction,
-} from "@/lib/payments/paystack";
+import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
+import { verifyPaystackTransaction } from "@/lib/payments/paystack";
 
 // =====================================================
 // MEDCRAFT STUDENT ACCOUNT ACTIVATION API
@@ -28,10 +20,11 @@ function createAdminClient() {
     );
   }
 
-  return createSupabaseAdmin<any>(url, key, {
+  return createSupabaseAdmin(url, key, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
+      detectSessionInUrl: false,
     },
   });
 }
@@ -109,8 +102,6 @@ export async function POST() {
       "active",
     ];
 
-    // First find the registration by its Auth user ID.
-
     let registration: any = null;
 
     const {
@@ -129,8 +120,7 @@ export async function POST() {
 
     registration = linkedRegistration;
 
-    // If the Auth user ID was not saved during an
-    // earlier failed attempt, safely recover by email.
+    // Recover an earlier registration using the verified email.
 
     if (!registration) {
       const {
@@ -156,8 +146,6 @@ export async function POST() {
       );
     }
 
-    // A registration must not already belong to another Auth user.
-
     if (
       registration.auth_user_id &&
       registration.auth_user_id !== user.id
@@ -178,14 +166,17 @@ export async function POST() {
 
     // 4. PREVENT UNPAID ACTIVATION
 
-    if (registration.status === "pending_payment" ||
-        registration.status === "failed") {
+    if (
+      ["pending_payment", "failed"].includes(
+        registration.status
+      )
+    ) {
       throw new Error(
         "Your registration does not have a completed payment record."
       );
     }
 
-    // 5. FIND THE PAYMENT TRANSACTION
+    // 5. FIND PAYMENT TRANSACTIONS
 
     stage = "Verifying your payment record";
 
@@ -201,7 +192,7 @@ export async function POST() {
 
     if (transactionError) throw transactionError;
 
-    if (!transactions || transactions.length === 0) {
+    if (!transactions?.length) {
       throw new Error(
         "No payment transaction is linked to your registration."
       );
@@ -234,7 +225,6 @@ export async function POST() {
           selectedTransaction = transaction;
           break;
         }
-
       } catch (verificationError) {
         console.error(
           "Payment verification attempt failed:",
@@ -253,20 +243,19 @@ export async function POST() {
 
     stage = "Updating payment confirmation";
 
-    const { error: paymentUpdateError } =
-      await admin
-        .from("payment_transactions")
-        .update({
-          status: "paid",
-          paystack_transaction_id: String(
-            verifiedPayment.id
-          ),
-          paid_at:
-            verifiedPayment.paid_at ||
-            new Date().toISOString(),
-          gateway_response: verifiedPayment,
-        })
-        .eq("id", selectedTransaction.id);
+    const { error: paymentUpdateError } = await admin
+      .from("payment_transactions")
+      .update({
+        status: "paid",
+        paystack_transaction_id: String(
+          verifiedPayment.id
+        ),
+        paid_at:
+          verifiedPayment.paid_at ||
+          new Date().toISOString(),
+        gateway_response: verifiedPayment,
+      })
+      .eq("id", selectedTransaction.id);
 
     if (paymentUpdateError) {
       throw paymentUpdateError;
@@ -291,7 +280,7 @@ export async function POST() {
 
     if (
       existingProfile &&
-      existingProfile.role !== "student"
+      String(existingProfile.role).toLowerCase() !== "student"
     ) {
       throw new Error(
         "This account is not registered as a student account."
@@ -302,33 +291,26 @@ export async function POST() {
 
     stage = "Activating student profile";
 
-    const { error: profileUpdateError } =
-      await admin
-        .from("profiles")
-        .upsert(
-          {
-            id: user.id,
-            full_name:
-              registration.full_name ||
-              authData.user.user_metadata?.full_name ||
-              "Student",
-
-            email: registeredEmail,
-
-            programme: registration.programme_name,
-
-            cohort_id: registration.cohort_id,
-
-            role: "student",
-
-            payment_status: "paid",
-
-            enrollment_status: "active",
-          },
-          {
-            onConflict: "id",
-          }
-        );
+    const { error: profileUpdateError } = await admin
+      .from("profiles")
+      .upsert(
+        {
+          id: user.id,
+          full_name:
+            registration.full_name ||
+            authData.user.user_metadata?.full_name ||
+            "Student",
+          email: registeredEmail,
+          programme: registration.programme_name,
+          cohort_id: registration.cohort_id,
+          role: "student",
+          payment_status: "paid",
+          enrollment_status: "active",
+        },
+        {
+          onConflict: "id",
+        }
+      );
 
     if (profileUpdateError) {
       throw new Error(
@@ -353,16 +335,15 @@ export async function POST() {
 
     stage = "Completing student account activation";
 
-    const { error: activationError } =
-      await admin
-        .from("student_registrations")
-        .update({
-          status: "active",
-          activated_at: new Date().toISOString(),
-          last_error: null,
-          auth_user_id: user.id,
-        })
-        .eq("id", registration.id);
+    const { error: activationError } = await admin
+      .from("student_registrations")
+      .update({
+        status: "active",
+        activated_at: new Date().toISOString(),
+        last_error: null,
+        auth_user_id: user.id,
+      })
+      .eq("id", registration.id);
 
     if (activationError) {
       throw new Error(

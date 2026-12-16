@@ -1,6 +1,6 @@
 
 "use client";
-
+import LiveClassBanner from "@/components/homepage/LiveClassBanner";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import Image from "next/image";

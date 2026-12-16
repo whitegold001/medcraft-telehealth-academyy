@@ -1,28 +1,12 @@
 
+import "server-only";
+
 import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
 import { createAcademyTransporter } from "@/lib/email/sendAcademyEmail";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-"use client";
 
-import {
-  useCallback,
-  useEffect,
-  useState,
-  type FormEvent,
-} from "react";
 
-import Link from "next/link";
-
-import {
-  GraduationCap,
-  ShieldCheck,
-  ArrowRight,
-  CheckCircle2,
-  AlertCircle,
-  RefreshCw,
-  CreditCard,
-} from "lucide-react";
 // =====================================================
 // MEDCRAFT TELEHEALTH ACADEMY
 // PAYSTACK PAYMENT AND STUDENT ACCOUNT SERVICE
