@@ -1,21 +1,10 @@
 
 import { NextResponse } from "next/server";
-
-import {
-  createClient as createSupabaseAdmin,
-} from "@supabase/supabase-js";
+import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
 
 // =====================================================
-// MEDCRAFT ADMIN - FRESH ZOOM HOST LINK
-//
-// 1. Verify administrator.
-// 2. Find the MedCraft class.
-// 3. Authenticate with Server-to-Server OAuth.
-// 4. Retrieve a fresh Zoom start_url.
-// 5. Return the link only to the administrator.
-//
-// Required Zoom scope:
-// meeting:read:meeting:admin
+// MEDCRAFT ADMIN - START LIVE CLASS
+// Retrieves Zoom host link and updates Supabase status.
 // =====================================================
 
 function getAdminClient() {
@@ -23,9 +12,7 @@ function getAdminClient() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!url || !key) {
-    throw new Error(
-      "Supabase server configuration is missing."
-    );
+    throw new Error("Supabase server configuration is missing.");
   }
 
   return createSupabaseAdmin<any>(url, key, {
@@ -37,43 +24,28 @@ function getAdminClient() {
   });
 }
 
-// =====================================================
-// GET ZOOM SERVER-TO-SERVER OAUTH TOKEN
-// =====================================================
-
 async function getZoomAccessToken(): Promise<string> {
   const accountId = process.env.ZOOM_ACCOUNT_ID;
   const clientId = process.env.ZOOM_CLIENT_ID;
   const clientSecret = process.env.ZOOM_CLIENT_SECRET;
 
   if (!accountId || !clientId || !clientSecret) {
-    throw new Error(
-      "Zoom Server-to-Server OAuth credentials are incomplete."
-    );
+    throw new Error("Zoom OAuth credentials are incomplete.");
   }
 
-  const basicCredentials = Buffer.from(
+  const credentials = Buffer.from(
     `${clientId}:${clientSecret}`
   ).toString("base64");
 
-  const tokenUrl = new URL(
-    "https://zoom.us/oauth/token"
-  );
+  const url = new URL("https://zoom.us/oauth/token");
 
-  tokenUrl.searchParams.set(
-    "grant_type",
-    "account_credentials"
-  );
+  url.searchParams.set("grant_type", "account_credentials");
+  url.searchParams.set("account_id", accountId);
 
-  tokenUrl.searchParams.set(
-    "account_id",
-    accountId
-  );
-
-  const response = await fetch(tokenUrl.toString(), {
+  const response = await fetch(url.toString(), {
     method: "POST",
     headers: {
-      Authorization: `Basic ${basicCredentials}`,
+      Authorization: `Basic ${credentials}`,
       "Content-Type": "application/x-www-form-urlencoded",
     },
     cache: "no-store",
@@ -82,44 +54,27 @@ async function getZoomAccessToken(): Promise<string> {
   const result = await response.json();
 
   if (!response.ok || !result.access_token) {
-    console.error(
-      "Zoom OAuth error:",
-      result.error || result.reason || result.message
-    );
-
     throw new Error(
       result.reason ||
       result.message ||
-      "Zoom authentication failed. Check your Server-to-Server OAuth credentials."
+      "Zoom authentication failed."
     );
   }
 
   return result.access_token;
 }
 
-// =====================================================
-// POST: RETRIEVE FRESH HOST LINK
-// =====================================================
-
 export async function POST(request: Request) {
   try {
-    // 1. VERIFY ADMIN LOGIN.
+    // 1. Authenticate administrator.
 
-    const authorization =
-      request.headers.get("authorization");
-
-    const match = authorization?.match(
-      /^Bearer\s+(.+)$/i
-    );
-
+    const authorization = request.headers.get("authorization");
+    const match = authorization?.match(/^Bearer\s+(.+)$/i);
     const accessToken = match?.[1];
 
     if (!accessToken) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Administrator login is required.",
-        },
+        { success: false, error: "Administrator login is required." },
         { status: 401 }
       );
     }
@@ -133,20 +88,14 @@ export async function POST(request: Request) {
 
     if (authError || !user) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Your administrator session has expired.",
-        },
+        { success: false, error: "Administrator session has expired." },
         { status: 401 }
       );
     }
 
-    // 2. VERIFY ADMINISTRATOR ROLE.
+    // 2. Verify administrator role.
 
-    const {
-      data: profile,
-      error: profileError,
-    } = await admin
+    const { data: profile, error: profileError } = await admin
       .from("profiles")
       .select("id, role")
       .eq("id", user.id)
@@ -154,60 +103,37 @@ export async function POST(request: Request) {
 
     if (profileError || !profile) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Administrator profile not found.",
-        },
+        { success: false, error: "Administrator profile not found." },
         { status: 403 }
       );
     }
 
-    const role = String(profile.role || "")
-      .trim()
-      .toLowerCase();
+    const role = String(profile.role || "").toLowerCase().trim();
 
     if (!["admin", "super_admin"].includes(role)) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "You do not have permission to start Zoom classes.",
-        },
+        { success: false, error: "Administrator permission required." },
         { status: 403 }
       );
     }
 
-    // 3. READ CLASS ID.
+    // 3. Get class ID.
 
     const body = await request.json();
-
-    const classId = String(
-      body.classId || ""
-    ).trim();
+    const classId = String(body.classId || "").trim();
 
     if (!classId) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Live class ID is required.",
-        },
+        { success: false, error: "Live class ID is required." },
         { status: 400 }
       );
     }
 
-    // 4. RETRIEVE MEDCRAFT CLASS.
+    // 4. Retrieve class.
 
-    const {
-      data: liveClass,
-      error: classError,
-    } = await admin
+    const { data: liveClass, error: classError } = await admin
       .from("live_classes")
-      .select(`
-        id,
-        title,
-        cohort_id,
-        zoom_meeting_id,
-        status
-      `)
+      .select("id, title, zoom_meeting_id, status")
       .eq("id", classId)
       .maybeSingle();
 
@@ -217,44 +143,33 @@ export async function POST(request: Request) {
 
     if (!liveClass) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "The selected live class was not found.",
-        },
+        { success: false, error: "Live class not found." },
         { status: 404 }
       );
     }
 
-    if (
-      String(liveClass.status).toLowerCase() === "cancelled" ||
-      String(liveClass.status).toLowerCase() === "completed"
-    ) {
+    const currentStatus = String(liveClass.status || "").toLowerCase();
+
+    if (["cancelled", "completed"].includes(currentStatus)) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "This class has been cancelled or completed.",
-        },
+        { success: false, error: "This class is cancelled or completed." },
         { status: 409 }
       );
     }
-
-    // 5. VALIDATE ZOOM MEETING NUMBER.
 
     const meetingNumber = String(
       liveClass.zoom_meeting_id || ""
     ).trim();
 
     if (!/^\d{9,13}$/.test(meetingNumber)) {
-      throw new Error(
-        "This MedCraft class does not have a valid Zoom meeting number."
-      );
+      throw new Error("Invalid Zoom meeting number.");
     }
 
-    // 6. GET FRESH SERVER-TO-SERVER TOKEN.
+    // 5. Authenticate with Zoom.
 
     const zoomToken = await getZoomAccessToken();
 
-    // 7. GET CURRENT ZOOM MEETING DETAILS.
+    // 6. Retrieve fresh Zoom host link.
 
     const zoomResponse = await fetch(
       `https://api.zoom.us/v2/meetings/${encodeURIComponent(meetingNumber)}`,
@@ -271,42 +186,61 @@ export async function POST(request: Request) {
     const zoomMeeting = await zoomResponse.json();
 
     if (!zoomResponse.ok) {
-      console.error(
-        "Zoom Get Meeting error:",
-        zoomMeeting
-      );
-
       throw new Error(
-        zoomMeeting.message ||
-        zoomMeeting.reason ||
-        "Unable to retrieve the latest Zoom host link. Check the meeting:read:meeting:admin permission."
+        zoomMeeting.message || "Unable to retrieve Zoom meeting."
       );
     }
 
-    // 8. VALIDATE HOST LINK.
+    const startUrl = String(zoomMeeting.start_url || "").trim();
 
-    const startUrl = String(
-      zoomMeeting.start_url || ""
-    ).trim();
+    const parsedUrl = new URL(startUrl);
 
     if (
-      !startUrl ||
-      !startUrl.startsWith("https://")
+      parsedUrl.protocol !== "https:" ||
+      !(
+        parsedUrl.hostname === "zoom.us" ||
+        parsedUrl.hostname.endsWith(".zoom.us")
+      )
     ) {
+      throw new Error("Zoom returned an invalid host link.");
+    }
+
+    // 7. IMPORTANT: UPDATE SUPABASE.
+    // This is the missing operation that fixes the student
+    // live-class status update.
+
+    const startedAt = new Date().toISOString();
+
+    const { data: updatedClass, error: updateError } = await admin
+      .from("live_classes")
+      .update({
+        status: "live",
+        live_started_at: startedAt,
+        live_ended_at: null,
+      })
+      .eq("id", classId)
+      .select("id, title, status, live_started_at")
+      .single();
+
+    if (updateError || !updatedClass) {
+      console.error("Live class status update failed:", updateError);
+
       throw new Error(
-        "Zoom did not return a valid host starting link."
+        updateError?.message ||
+        "Zoom was retrieved, but the class status could not be updated."
       );
     }
 
-    // 9. RETURN FRESH LINK TO ADMIN ONLY.
-    // Do not log or expose this link to students.
+    // 8. Return host link to administrator only.
 
     return NextResponse.json(
       {
         success: true,
-        message: "Fresh Zoom host link retrieved successfully.",
-        classId: liveClass.id,
-        title: liveClass.title,
+        message: "Class marked as live successfully.",
+        classId: updatedClass.id,
+        title: updatedClass.title,
+        status: updatedClass.status,
+        live_started_at: updatedClass.live_started_at,
         startUrl,
       },
       {
@@ -319,10 +253,7 @@ export async function POST(request: Request) {
     );
 
   } catch (error) {
-    console.error(
-      "MedCraft fresh Zoom host link error:",
-      error
-    );
+    console.error("MedCraft Zoom start error:", error);
 
     return NextResponse.json(
       {
@@ -330,7 +261,7 @@ export async function POST(request: Request) {
         error:
           error instanceof Error
             ? error.message
-            : "Unable to retrieve Zoom host link.",
+            : "Unable to start live class.",
       },
       { status: 500 }
     );
