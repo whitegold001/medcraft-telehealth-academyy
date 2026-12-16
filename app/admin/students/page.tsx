@@ -1,256 +1,382 @@
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import Link from "next/link";
 import {
-  Plus,
-  Search,
+  ArrowLeft,
   RefreshCw,
-  Edit,
-  Trash2,
-  X,
+  Search,
   Users,
   UserCheck,
   Clock,
   CreditCard,
-  ArrowLeft,
+  Loader2,
   Download,
   Eye,
-  Loader2,
+  X,
   GraduationCap,
+  Mail,
+  Phone,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  AlertCircle,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 type Student = {
   id: string;
-  full_name: string;
-  email: string;
+  full_name: string | null;
+  email: string | null;
   phone: string | null;
-  profile_photo_url: string | null;
-  course_id: string | null;
-  cohort: string | null;
+  programme: string | null;
   cohort_id: string | null;
-  enrollment_status: string | null;
-  payment_status: string | null;
-  enrollment_date: string | null;
-  notes: string | null;
+  cohort: string | null;
+  payment_status: string;
+  enrollment_status: string;
   created_at: string;
-  updated_at?: string;
+  paid_at: string | null;
+  notes: string | null;
+  source: string;
 };
 
-type Course = {
+type Cohort = {
   id: string;
-  title: string;
+  name: string;
 };
 
-const initialForm = {
-  full_name: "",
-  email: "",
-  phone: "",
-  profile_photo_url: "",
-  course_id: "",
-  cohort: "",
-  enrollment_status: "pending",
-  payment_status: "pending",
-  enrollment_date: "",
-  notes: "",
+const PAGE_SIZE = 20;
+
+const normalize = (value: unknown) =>
+  String(value ?? "").trim().toLowerCase();
+
+const formatDate = (value: string | null) => {
+  if (!value) return "Not recorded";
+
+  const date = new Date(value);
+
+  return Number.isNaN(date.getTime())
+    ? "Not recorded"
+    : date.toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
 };
 
 export default function StudentsPage() {
   const supabase = createClient();
 
   const [students, setStudents] = useState<Student[]>([]);
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [form, setForm] = useState(initialForm);
-
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
-
+  const [cohorts, setCohorts] = useState<Cohort[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [paymentFilter, setPaymentFilter] = useState("all");
+  const [selectedStudent, setSelectedStudent] =
+    useState<Student | null>(null);
+  const [page, setPage] = useState(1);
 
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [showForm, setShowForm] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  async function loadData() {
+  const loadData = useCallback(async () => {
     setLoading(true);
     setError("");
 
-    const [studentResult, courseResult] = await Promise.all([
-      supabase
-        .from("students")
-        .select("*")
-        .order("created_at", { ascending: false }),
+    try {
+      const [
+        registrationResult,
+        cohortResult,
+        transactionResult,
+        profileResult,
+        manualStudentResult,
+      ] = await Promise.all([
+        supabase
+          .from("student_registrations")
+          .select("*")
+          .order("created_at", { ascending: false }),
 
-      supabase
-        .from("courses")
-        .select("id, title")
-        .order("title"),
-    ]);
+        supabase
+          .from("cohorts")
+          .select("id, name"),
 
-    if (studentResult.error) {
-      setError("Unable to load students: " + studentResult.error.message);
-      setLoading(false);
-      return;
-    }
+        supabase
+          .from("payment_transactions")
+          .select("*")
+          .order("created_at", { ascending: false }),
 
-    if (courseResult.error) {
-      setError("Unable to load courses: " + courseResult.error.message);
-      setLoading(false);
-      return;
-    }
+        supabase
+          .from("profiles")
+          .select("*")
+          .eq("role", "student")
+          .order("created_at", { ascending: false }),
 
-    setStudents((studentResult.data || []) as Student[]);
-    setCourses((courseResult.data || []) as Course[]);
-
-    setLoading(false);
-  }
-
-  function updateField(field: string, value: string) {
-    setForm((previous) => ({
-      ...previous,
-      [field]: value,
-    }));
-  }
-
-  function openNewForm() {
-    setEditingId(null);
-    setForm({ ...initialForm });
-    setMessage("");
-    setError("");
-    setShowForm(true);
-  }
-
-  function editStudent(student: Student) {
-    setEditingId(student.id);
-
-    setForm({
-      full_name: student.full_name || "",
-      email: student.email || "",
-      phone: student.phone || "",
-      profile_photo_url: student.profile_photo_url || "",
-      course_id: student.course_id || "",
-      cohort: student.cohort || "",
-      enrollment_status: student.enrollment_status || "pending",
-      payment_status: student.payment_status || "pending",
-      enrollment_date: student.enrollment_date
-        ? student.enrollment_date.slice(0, 10)
-        : "",
-      notes: student.notes || "",
-    });
-
-    setMessage("");
-    setError("");
-    setShowForm(true);
-
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function closeForm() {
-    setShowForm(false);
-    setEditingId(null);
-    setForm({ ...initialForm });
-  }
-
-  async function saveStudent(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    if (!form.full_name.trim() || !form.email.trim()) {
-      setError("Student name and email are required.");
-      return;
-    }
-
-    setSaving(true);
-    setError("");
-    setMessage("");
-
-    const studentData = {
-      full_name: form.full_name.trim(),
-      email: form.email.trim().toLowerCase(),
-      phone: form.phone.trim() || null,
-      profile_photo_url: form.profile_photo_url.trim() || null,
-      course_id: form.course_id || null,
-      cohort: form.cohort.trim() || null,
-      enrollment_status: form.enrollment_status,
-      payment_status: form.payment_status,
-      enrollment_date: form.enrollment_date || null,
-      notes: form.notes.trim() || null,
-      updated_at: new Date().toISOString(),
-    };
-
-    const result = editingId
-      ? await supabase
+        supabase
           .from("students")
-          .update(studentData)
-          .eq("id", editingId)
-      : await supabase
-          .from("students")
-          .insert(studentData);
+          .select("*")
+          .order("created_at", { ascending: false }),
+      ]);
 
-    if (result.error) {
-      setError("Unable to save student: " + result.error.message);
-      setSaving(false);
-      return;
+      // Registration records are the primary source.
+      if (registrationResult.error) {
+        throw new Error(
+          "Could not load registrations: " +
+          registrationResult.error.message
+        );
+      }
+
+      const cohortData = cohortResult.error
+        ? []
+        : cohortResult.data ?? [];
+
+      const transactionData = transactionResult.error
+        ? []
+        : transactionResult.data ?? [];
+
+      const profileData = profileResult.error
+        ? []
+        : profileResult.data ?? [];
+
+      const manualData = manualStudentResult.error
+        ? []
+        : manualStudentResult.data ?? [];
+
+      const cohortMap = new Map<string, string>();
+
+      (cohortData as Cohort[]).forEach((cohort) => {
+        cohortMap.set(cohort.id, cohort.name);
+      });
+
+      setCohorts(cohortData as Cohort[]);
+
+      // Keep the latest transaction for each registration.
+      const transactionMap = new Map<string, any>();
+
+      transactionData.forEach((transaction: any) => {
+        const registrationId = transaction.registration_id;
+
+        if (
+          registrationId &&
+          !transactionMap.has(registrationId)
+        ) {
+          transactionMap.set(registrationId, transaction);
+        }
+      });
+
+      const registrationStudents: Student[] = (
+        registrationResult.data ?? []
+      ).map((registration: any) => {
+        const transaction = transactionMap.get(registration.id);
+
+        const paid =
+          normalize(transaction?.status) === "paid" ||
+          Boolean(registration.paid_at);
+
+        const paymentStatus = paid
+          ? "paid"
+          : normalize(transaction?.status) === "failed"
+            ? "failed"
+            : "pending";
+
+        const rawStatus = normalize(registration.status);
+
+        let enrollmentStatus = "pending";
+
+        if (rawStatus === "completed") {
+          enrollmentStatus = "completed";
+        } else if (rawStatus === "suspended") {
+          enrollmentStatus = "suspended";
+        } else if (
+          rawStatus === "invitation_sent" ||
+          rawStatus === "active"
+        ) {
+          enrollmentStatus = "active";
+        } else if (rawStatus === "activation_pending") {
+          enrollmentStatus = "activation_pending";
+        } else if (paid) {
+          enrollmentStatus = "processing";
+        } else if (rawStatus === "failed") {
+          enrollmentStatus = "failed";
+        }
+
+        const cohortId = registration.cohort_id ?? null;
+
+        return {
+          id: String(registration.id),
+          full_name: registration.full_name ?? null,
+          email: registration.email ?? null,
+          phone: registration.phone ?? null,
+          programme:
+            registration.programme_name ??
+            registration.programme ??
+            registration.course_name ??
+            null,
+          cohort_id: cohortId,
+          cohort:
+            cohortMap.get(cohortId) ??
+            registration.cohort ??
+            "Not assigned",
+          payment_status: paymentStatus,
+          enrollment_status: enrollmentStatus,
+          created_at: registration.created_at,
+          paid_at:
+            transaction?.paid_at ??
+            registration.paid_at ??
+            null,
+          notes: registration.last_error ?? null,
+          source: "Registration",
+        };
+      });
+
+      const profileStudents: Student[] = profileData.map(
+        (profile: any) => ({
+          id: String(profile.id),
+          full_name: profile.full_name ?? null,
+          email: profile.email ?? null,
+          phone: profile.phone ?? null,
+          programme:
+            profile.programme ??
+            profile.course_name ??
+            null,
+          cohort_id: profile.cohort_id ?? null,
+          cohort:
+            cohortMap.get(profile.cohort_id) ??
+            profile.cohort ??
+            "Not assigned",
+          payment_status:
+            normalize(profile.payment_status) || "pending",
+          enrollment_status:
+            normalize(profile.enrollment_status) || "pending",
+          created_at: profile.created_at,
+          paid_at: profile.paid_at ?? null,
+          notes: profile.notes ?? null,
+          source: "Profile",
+        })
+      );
+
+      const manualStudents: Student[] = manualData.map(
+        (student: any) => ({
+          id: String(student.id),
+          full_name: student.full_name ?? null,
+          email: student.email ?? null,
+          phone: student.phone ?? null,
+          programme:
+            student.programme ??
+            student.course_name ??
+            null,
+          cohort_id: student.cohort_id ?? null,
+          cohort:
+            cohortMap.get(student.cohort_id) ??
+            student.cohort ??
+            "Not assigned",
+          payment_status:
+            normalize(student.payment_status) || "pending",
+          enrollment_status:
+            normalize(student.enrollment_status) || "pending",
+          created_at: student.created_at,
+          paid_at: student.paid_at ?? null,
+          notes: student.notes ?? null,
+          source: "Manual",
+        })
+      );
+
+      // Combine records without showing the same email twice.
+      const combined = [
+        ...registrationStudents,
+        ...profileStudents,
+        ...manualStudents,
+      ];
+
+      const uniqueStudents = new Map<string, Student>();
+
+      combined.forEach((student) => {
+        const email = normalize(student.email);
+
+        const key = email || student.id;
+
+        const existing = uniqueStudents.get(key);
+
+        if (!existing) {
+          uniqueStudents.set(key, student);
+          return;
+        }
+
+        // Prefer registration data because it contains
+        // the original registration and payment information.
+        const priority: Record<string, number> = {
+          Registration: 3,
+          Profile: 2,
+          Manual: 1,
+        };
+
+        if (
+          priority[student.source] >
+          priority[existing.source]
+        ) {
+          uniqueStudents.set(key, {
+            ...existing,
+            ...student,
+            full_name:
+              student.full_name || existing.full_name,
+            email: student.email || existing.email,
+            phone: student.phone || existing.phone,
+            programme:
+              student.programme || existing.programme,
+            cohort:
+              student.cohort !== "Not assigned"
+                ? student.cohort
+                : existing.cohort,
+            payment_status:
+              student.payment_status === "paid" ||
+              existing.payment_status !== "paid"
+                ? student.payment_status
+                : existing.payment_status,
+            paid_at: student.paid_at || existing.paid_at,
+          });
+        }
+      });
+
+      const finalStudents = Array.from(
+        uniqueStudents.values()
+      ).sort(
+        (a, b) =>
+          new Date(b.created_at).getTime() -
+          new Date(a.created_at).getTime()
+      );
+
+      setStudents(finalStudents);
+    } catch (err: any) {
+      console.error("MedCraft student loading error:", err);
+
+      setError(
+        err?.message ||
+        "Unable to load registered students."
+      );
+    } finally {
+      setLoading(false);
     }
+  }, [supabase]);
 
-    setMessage(
-      editingId
-        ? "Student information updated successfully."
-        : "Student registered successfully."
-    );
-
-    closeForm();
-    await loadData();
-    setSaving(false);
-  }
-
-  async function deleteStudent(student: Student) {
-    const confirmed = window.confirm(
-      `Delete ${student.full_name}? This action cannot be undone.`
-    );
-
-    if (!confirmed) return;
-
-    setDeletingId(student.id);
-    setError("");
-    setMessage("");
-
-    const { error: deleteError } = await supabase
-      .from("students")
-      .delete()
-      .eq("id", student.id);
-
-    if (deleteError) {
-      setError("Unable to delete student: " + deleteError.message);
-    } else {
-      setMessage("Student deleted successfully.");
-      setSelectedStudent(null);
-      await loadData();
-    }
-
-    setDeletingId(null);
-  }
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const filteredStudents = useMemo(() => {
-    const term = search.toLowerCase().trim();
+    const term = normalize(search);
 
     return students.filter((student) => {
       const matchesSearch =
         !term ||
-        student.full_name.toLowerCase().includes(term) ||
-        student.email.toLowerCase().includes(term) ||
-        (student.phone || "").toLowerCase().includes(term) ||
-        (student.cohort || "").toLowerCase().includes(term);
+        normalize(student.full_name).includes(term) ||
+        normalize(student.email).includes(term) ||
+        normalize(student.phone).includes(term) ||
+        normalize(student.programme).includes(term) ||
+        normalize(student.cohort).includes(term);
 
       const matchesStatus =
         statusFilter === "all" ||
@@ -260,54 +386,86 @@ export default function StudentsPage() {
         paymentFilter === "all" ||
         student.payment_status === paymentFilter;
 
-      return matchesSearch && matchesStatus && matchesPayment;
+      return (
+        matchesSearch &&
+        matchesStatus &&
+        matchesPayment
+      );
     });
-  }, [students, search, statusFilter, paymentFilter]);
+  }, [
+    students,
+    search,
+    statusFilter,
+    paymentFilter,
+  ]);
 
-  const stats = {
-    total: students.length,
-    active: students.filter(
-      (s) => s.enrollment_status?.toLowerCase() === "active"
-    ).length,
-    pending: students.filter(
-      (s) => s.enrollment_status?.toLowerCase() === "pending"
-    ).length,
-    paid: students.filter(
-      (s) => s.payment_status?.toLowerCase() === "paid"
-    ).length,
-  };
+  const stats = useMemo(
+    () => ({
+      total: students.length,
+      active: students.filter(
+        (s) => s.enrollment_status === "active"
+      ).length,
+      pending: students.filter(
+        (s) =>
+          s.enrollment_status === "pending" ||
+          s.enrollment_status === "activation_pending" ||
+          s.enrollment_status === "processing"
+      ).length,
+      paid: students.filter(
+        (s) => s.payment_status === "paid"
+      ).length,
+    }),
+    [students]
+  );
 
-  function courseName(courseId: string | null) {
-    return courses.find((course) => course.id === courseId)?.title || "Not assigned";
-  }
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredStudents.length / PAGE_SIZE)
+  );
+
+  const currentPage = Math.min(page, totalPages);
+
+  const paginatedStudents = filteredStudents.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, paymentFilter]);
 
   function exportCSV() {
     const headers = [
       "Full Name",
       "Email",
       "Phone",
-      "Course",
+      "Programme",
       "Cohort",
       "Enrollment Status",
       "Payment Status",
-      "Enrollment Date",
+      "Registration Date",
+      "Payment Date",
     ];
 
-    const rows = filteredStudents.map((student) => [
-      student.full_name,
-      student.email,
-      student.phone || "",
-      courseName(student.course_id),
-      student.cohort || "",
-      student.enrollment_status || "",
-      student.payment_status || "",
-      student.enrollment_date || "",
+    const rows = filteredStudents.map((s) => [
+      s.full_name || "",
+      s.email || "",
+      s.phone || "",
+      s.programme || "",
+      s.cohort || "",
+      s.enrollment_status,
+      s.payment_status,
+      s.created_at,
+      s.paid_at || "",
     ]);
 
     const csv = [headers, ...rows]
       .map((row) =>
         row
-          .map((value) => `"${String(value).replace(/"/g, '""')}"`)
+          .map(
+            (value) =>
+              `"${String(value).replace(/"/g, '""')}"`
+          )
           .join(",")
       )
       .join("\n");
@@ -320,62 +478,91 @@ export default function StudentsPage() {
     const link = document.createElement("a");
 
     link.href = url;
-    link.download = "medcraft-students.csv";
+    link.download = "medcraft-registered-students.csv";
     link.click();
 
     URL.revokeObjectURL(url);
   }
 
-  function statusBadge(status: string | null) {
-    const value = status?.toLowerCase() || "pending";
-
+  function statusBadge(status: string) {
     const styles: Record<string, string> = {
       active: "bg-green-100 text-green-700",
-      completed: "bg-blue-100 text-blue-700",
       pending: "bg-amber-100 text-amber-700",
+      processing: "bg-blue-100 text-blue-700",
+      activation_pending: "bg-orange-100 text-orange-700",
+      completed: "bg-indigo-100 text-indigo-700",
       suspended: "bg-red-100 text-red-700",
-      cancelled: "bg-red-100 text-red-700",
+      failed: "bg-red-100 text-red-700",
     };
 
     return (
       <span
         className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
-          styles[value] || "bg-slate-100 text-slate-600"
+          styles[status] ||
+          "bg-slate-100 text-slate-600"
         }`}
       >
-        {value}
+        {status.replace(/_/g, " ")}
       </span>
     );
   }
 
-  function paymentBadge(status: string | null) {
-    const value = status?.toLowerCase() || "pending";
+  function paymentBadge(status: string) {
+    const styles: Record<string, string> = {
+      paid: "bg-green-100 text-green-700",
+      pending: "bg-amber-100 text-amber-700",
+      failed: "bg-red-100 text-red-700",
+      unpaid: "bg-slate-100 text-slate-600",
+    };
 
     return (
       <span
         className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
-          value === "paid"
-            ? "bg-green-100 text-green-700"
-            : value === "partial"
-              ? "bg-blue-100 text-blue-700"
-              : value === "unpaid"
-                ? "bg-red-100 text-red-700"
-                : "bg-amber-100 text-amber-700"
+          styles[status] ||
+          "bg-slate-100 text-slate-600"
         }`}
       >
-        {value}
+        {status}
       </span>
     );
   }
+
+  const statCards = [
+    {
+      title: "Total Students",
+      value: stats.total,
+      icon: Users,
+      color: "text-blue-700 bg-blue-50",
+    },
+    {
+      title: "Active Students",
+      value: stats.active,
+      icon: UserCheck,
+      color: "text-green-700 bg-green-50",
+    },
+    {
+      title: "Pending Enrolments",
+      value: stats.pending,
+      icon: Clock,
+      color: "text-amber-700 bg-amber-50",
+    },
+    {
+      title: "Paid Students",
+      value: stats.paid,
+      icon: CreditCard,
+      color: "text-teal-700 bg-teal-50",
+    },
+  ];
 
   return (
     <main className="min-h-screen bg-[#F7FAFC] p-4 text-slate-900 sm:p-8">
       <div className="mx-auto max-w-7xl">
 
-        <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
+        {/* Navigation */}
+        <div className="mb-7 flex items-center justify-between gap-3">
           <Link
             href="/admin/dashboard"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-[#082C8B] hover:underline"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-[#082C8B]"
           >
             <ArrowLeft size={18} />
             Back to Dashboard
@@ -384,98 +571,79 @@ export default function StudentsPage() {
           <button
             onClick={loadData}
             disabled={loading}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50"
           >
-            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+            <RefreshCw
+              size={16}
+              className={loading ? "animate-spin" : ""}
+            />
             Refresh
           </button>
         </div>
 
-        <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        {/* Header */}
+        <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="mb-2 text-xs font-bold tracking-wider text-[#12B6AE]">
               MEDCRAFT ADMINISTRATION
             </p>
 
-            <h1 className="text-2xl font-bold text-[#082C8B] sm:text-3xl">
-              Student Management
+            <h1 className="text-3xl font-bold text-[#082C8B]">
+              Registered Students
             </h1>
 
             <p className="mt-2 text-sm text-slate-500">
-              Manage student registrations, courses, cohorts and payments.
+              View and monitor all student registrations,
+              enrolments and payments.
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={exportCSV}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-semibold hover:bg-slate-50"
-            >
-              <Download size={17} />
-              Export CSV
-            </button>
-
-            <button
-              onClick={openNewForm}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#082C8B] px-5 py-3 text-sm font-semibold text-white hover:bg-blue-900"
-            >
-              <Plus size={18} />
-              Add Student
-            </button>
-          </div>
+          <button
+            onClick={exportCSV}
+            disabled={!filteredStudents.length}
+            className="inline-flex items-center gap-2 rounded-lg border bg-white px-4 py-3 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50"
+          >
+            <Download size={17} />
+            Export CSV
+          </button>
         </div>
 
-        {message && (
-          <div className="mb-5 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700">
-            {message}
-          </div>
-        )}
-
+        {/* Error */}
         {error && (
-          <div className="mb-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            {error}
+          <div className="mb-5 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            <AlertCircle size={20} className="shrink-0" />
+            <div>
+              <p className="font-semibold">
+                Unable to load student records
+              </p>
+              <p className="mt-1">{error}</p>
+              <button
+                onClick={loadData}
+                className="mt-2 font-bold underline"
+              >
+                Try again
+              </button>
+            </div>
           </div>
         )}
 
+        {/* Statistics */}
         <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            {
-              title: "Total Students",
-              value: stats.total,
-              icon: Users,
-              color: "text-blue-700 bg-blue-50",
-            },
-            {
-              title: "Active Students",
-              value: stats.active,
-              icon: UserCheck,
-              color: "text-green-700 bg-green-50",
-            },
-            {
-              title: "Pending Enrolments",
-              value: stats.pending,
-              icon: Clock,
-              color: "text-amber-700 bg-amber-50",
-            },
-            {
-              title: "Paid Students",
-              value: stats.paid,
-              icon: CreditCard,
-              color: "text-teal-700 bg-teal-50",
-            },
-          ].map((item) => {
+          {statCards.map((item) => {
             const Icon = item.icon;
 
             return (
               <div
                 key={item.title}
-                className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm"
+                className="rounded-xl border bg-white p-5 shadow-sm"
               >
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm text-slate-500">{item.title}</p>
-                    <h2 className="mt-2 text-3xl font-bold text-slate-800">
-                      {item.value}
+                    <p className="text-sm text-slate-500">
+                      {item.title}
+                    </p>
+                    <h2 className="mt-2 text-3xl font-bold">
+                      {loading ? "—" : item.value}
                     </h2>
                   </div>
 
@@ -490,206 +658,8 @@ export default function StudentsPage() {
           })}
         </div>
 
-        {showForm && (
-          <form
-            onSubmit={saveStudent}
-            className="mb-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"
-          >
-            <div className="mb-6 flex items-center justify-between">
-              <div>
-                <h2 className="text-xl font-bold text-[#082C8B]">
-                  {editingId ? "Edit Student" : "Register New Student"}
-                </h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  Enter the student's information below.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={closeForm}
-                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
-              >
-                <X size={21} />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              <div>
-                <label className="mb-2 block text-sm font-semibold">
-                  Student Full Name *
-                </label>
-                <input
-                  required
-                  value={form.full_name}
-                  onChange={(e) => updateField("full_name", e.target.value)}
-                  placeholder="Enter full name"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-black outline-none focus:border-[#12B6AE]"
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-semibold">
-                  Email Address *
-                </label>
-                <input
-                  required
-                  type="email"
-                  value={form.email}
-                  onChange={(e) => updateField("email", e.target.value)}
-                  placeholder="student@example.com"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-black outline-none focus:border-[#12B6AE]"
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-semibold">
-                  Phone Number
-                </label>
-                <input
-                  value={form.phone}
-                  onChange={(e) => updateField("phone", e.target.value)}
-                  placeholder="Enter phone number"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-black outline-none focus:border-[#12B6AE]"
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-semibold">
-                  Profile Photo URL
-                </label>
-                <input
-                  type="url"
-                  value={form.profile_photo_url}
-                  onChange={(e) =>
-                    updateField("profile_photo_url", e.target.value)
-                  }
-                  placeholder="https://example.com/photo.jpg"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-black outline-none focus:border-[#12B6AE]"
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-semibold">
-                  Training Programme
-                </label>
-                <select
-                  value={form.course_id}
-                  onChange={(e) => updateField("course_id", e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-black"
-                >
-                  <option value="">Select Programme</option>
-                  {courses.map((course) => (
-                    <option key={course.id} value={course.id}>
-                      {course.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-semibold">
-                  Cohort
-                </label>
-                <input
-                  value={form.cohort}
-                  onChange={(e) => updateField("cohort", e.target.value)}
-                  placeholder="e.g. November 2026 Cohort"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-black outline-none focus:border-[#12B6AE]"
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-semibold">
-                  Enrollment Status
-                </label>
-                <select
-                  value={form.enrollment_status}
-                  onChange={(e) =>
-                    updateField("enrollment_status", e.target.value)
-                  }
-                  className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-black"
-                >
-                  <option value="pending">Pending</option>
-                  <option value="active">Active</option>
-                  <option value="completed">Completed</option>
-                  <option value="suspended">Suspended</option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-semibold">
-                  Payment Status
-                </label>
-                <select
-                  value={form.payment_status}
-                  onChange={(e) =>
-                    updateField("payment_status", e.target.value)
-                  }
-                  className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-black"
-                >
-                  <option value="pending">Pending</option>
-                  <option value="paid">Paid</option>
-                  <option value="partial">Partial</option>
-                  <option value="unpaid">Unpaid</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-semibold">
-                  Enrollment Date
-                </label>
-                <input
-                  type="date"
-                  value={form.enrollment_date}
-                  onChange={(e) =>
-                    updateField("enrollment_date", e.target.value)
-                  }
-                  className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-black"
-                />
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="mb-2 block text-sm font-semibold">
-                  Administrative Notes
-                </label>
-                <textarea
-                  rows={3}
-                  value={form.notes}
-                  onChange={(e) => updateField("notes", e.target.value)}
-                  placeholder="Add internal notes about this student..."
-                  className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-black outline-none focus:border-[#12B6AE]"
-                />
-              </div>
-            </div>
-
-            <div className="mt-6 flex flex-wrap gap-3">
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#082C8B] px-6 py-3 font-semibold text-white hover:bg-blue-900 disabled:opacity-50"
-              >
-                {saving && <Loader2 size={17} className="animate-spin" />}
-                {saving
-                  ? "Saving..."
-                  : editingId
-                    ? "Update Student"
-                    : "Register Student"}
-              </button>
-
-              <button
-                type="button"
-                onClick={closeForm}
-                className="rounded-lg border border-slate-300 px-6 py-3 font-semibold text-slate-600 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        )}
-
-        <div className="mb-5 rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
+        {/* Search and Filters */}
+        <div className="mb-5 rounded-xl border bg-white p-4 shadow-sm">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div className="relative">
               <Search
@@ -700,276 +670,293 @@ export default function StudentsPage() {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search name, email, phone or cohort..."
-                className="w-full rounded-lg border border-slate-300 bg-white py-3 pl-10 pr-4 text-sm text-black outline-none focus:border-[#12B6AE]"
+                placeholder="Search name, email, phone or programme..."
+                className="w-full rounded-lg border px-4 py-3 pl-10 text-sm text-black outline-none focus:border-[#12B6AE]"
               />
             </div>
 
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-black"
+              className="rounded-lg border px-4 py-3 text-sm text-black outline-none focus:border-[#12B6AE]"
             >
               <option value="all">All Enrollment Statuses</option>
               <option value="active">Active</option>
               <option value="pending">Pending</option>
+              <option value="processing">Processing</option>
+              <option value="activation_pending">Activation Pending</option>
               <option value="completed">Completed</option>
               <option value="suspended">Suspended</option>
-              <option value="cancelled">Cancelled</option>
+              <option value="failed">Failed</option>
             </select>
 
             <select
               value={paymentFilter}
               onChange={(e) => setPaymentFilter(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-black"
+              className="rounded-lg border px-4 py-3 text-sm text-black outline-none focus:border-[#12B6AE]"
             >
               <option value="all">All Payment Statuses</option>
               <option value="paid">Paid</option>
               <option value="pending">Pending</option>
-              <option value="partial">Partial</option>
+              <option value="failed">Failed</option>
               <option value="unpaid">Unpaid</option>
             </select>
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-xl border border-slate-100 bg-white shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5">
+        {/* Student Table */}
+        <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b p-5">
             <div>
               <h2 className="font-bold text-[#082C8B]">
-                Registered Students
+                Student Records
               </h2>
               <p className="mt-1 text-xs text-slate-500">
-                Showing {filteredStudents.length} of {students.length} students
+                Showing {paginatedStudents.length} of{" "}
+                {filteredStudents.length} matching students
+                {" "}({students.length} total records)
               </p>
             </div>
 
-            <button
-              onClick={loadData}
-              className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-slate-50"
-              title="Refresh students"
-            >
-              <RefreshCw size={17} />
-            </button>
+            <GraduationCap
+              className="text-[#12B6AE]"
+              size={27}
+            />
           </div>
 
           {loading ? (
             <div className="flex flex-col items-center py-16">
-              <Loader2 className="mb-3 animate-spin text-[#12B6AE]" size={30} />
-              <p className="text-sm text-slate-500">Loading students...</p>
+              <Loader2
+                size={32}
+                className="mb-3 animate-spin text-[#12B6AE]"
+              />
+              <p className="text-sm text-slate-500">
+                Loading registered students...
+              </p>
             </div>
-          ) : filteredStudents.length === 0 ? (
+          ) : paginatedStudents.length === 0 ? (
             <div className="py-16 text-center">
-              <Users className="mx-auto mb-3 text-slate-300" size={45} />
+              <Users
+                size={45}
+                className="mx-auto mb-3 text-slate-300"
+              />
+
               <h3 className="font-bold text-slate-700">
-                No students found
+                No registered students found
               </h3>
+
               <p className="mt-2 text-sm text-slate-500">
-                Add a student or adjust your search filters.
+                Check your search filters or confirm that
+                registrations exist in the database.
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1050px] text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th className="px-5 py-4">Student</th>
-                    <th className="px-5 py-4">Programme</th>
-                    <th className="px-5 py-4">Cohort</th>
-                    <th className="px-5 py-4">Enrollment</th>
-                    <th className="px-5 py-4">Payment</th>
-                    <th className="px-5 py-4">Date</th>
-                    <th className="px-5 py-4">Actions</th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-slate-100">
-                  {filteredStudents.map((student) => (
-                    <tr
-                      key={student.id}
-                      className="transition hover:bg-slate-50"
-                    >
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-3">
-                          {student.profile_photo_url ? (
-                            <img
-                              src={student.profile_photo_url}
-                              alt={student.full_name}
-                              className="h-10 w-10 rounded-full object-cover"
-                            />
-                          ) : (
-                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 font-bold text-[#082C8B]">
-                              {student.full_name.charAt(0).toUpperCase()}
-                            </div>
-                          )}
-
-                          <div>
-                            <p className="font-semibold text-slate-800">
-                              {student.full_name}
-                            </p>
-                            <p className="text-xs text-slate-500">
-                              {student.email}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-5 py-4 text-slate-600">
-                        {courseName(student.course_id)}
-                      </td>
-
-                      <td className="px-5 py-4 text-slate-600">
-                        {student.cohort || "Not assigned"}
-                      </td>
-
-                      <td className="px-5 py-4">
-                        {statusBadge(student.enrollment_status)}
-                      </td>
-
-                      <td className="px-5 py-4">
-                        {paymentBadge(student.payment_status)}
-                      </td>
-
-                      <td className="px-5 py-4 text-slate-500">
-                        {student.enrollment_date
-                          ? new Date(student.enrollment_date).toLocaleDateString()
-                          : "Not recorded"}
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => setSelectedStudent(student)}
-                            title="View student"
-                            className="rounded-lg border border-slate-200 p-2 text-blue-700 hover:bg-blue-50"
-                          >
-                            <Eye size={16} />
-                          </button>
-
-                          <button
-                            onClick={() => editStudent(student)}
-                            title="Edit student"
-                            className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
-                          >
-                            <Edit size={16} />
-                          </button>
-
-                          <button
-                            onClick={() => deleteStudent(student)}
-                            disabled={deletingId === student.id}
-                            title="Delete student"
-                            className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50 disabled:opacity-50"
-                          >
-                            {deletingId === student.id ? (
-                              <Loader2 size={16} className="animate-spin" />
-                            ) : (
-                              <Trash2 size={16} />
-                            )}
-                          </button>
-                        </div>
-                      </td>
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[1050px] text-left text-sm">
+                  <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                    <tr>
+                      <th className="px-5 py-4">Student</th>
+                      <th className="px-5 py-4">Programme</th>
+                      <th className="px-5 py-4">Cohort</th>
+                      <th className="px-5 py-4">Enrollment</th>
+                      <th className="px-5 py-4">Payment</th>
+                      <th className="px-5 py-4">Registered</th>
+                      <th className="px-5 py-4">Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+
+                  <tbody className="divide-y">
+                    {paginatedStudents.map((student) => (
+                      <tr
+                        key={`${student.source}-${student.id}`}
+                        className="transition hover:bg-slate-50"
+                      >
+                        <td className="px-5 py-4">
+                          <p className="font-semibold">
+                            {student.full_name || "Unnamed Student"}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {student.email || "No email"}
+                          </p>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          {student.programme || "Not assigned"}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          {student.cohort || "Not assigned"}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          {statusBadge(student.enrollment_status)}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          {paymentBadge(student.payment_status)}
+                        </td>
+
+                        <td className="px-5 py-4 text-slate-500">
+                          {formatDate(student.created_at)}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <button
+                            onClick={() =>
+                              setSelectedStudent(student)
+                            }
+                            className="rounded-lg border p-2 text-blue-700 transition hover:bg-blue-50"
+                            title="View student"
+                          >
+                            <Eye size={17} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t px-5 py-4">
+                <p className="text-xs text-slate-500">
+                  Page {currentPage} of {totalPages}
+                </p>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() =>
+                      setPage((p) => Math.max(1, p - 1))
+                    }
+                    disabled={currentPage === 1}
+                    className="rounded-lg border p-2 disabled:opacity-40"
+                  >
+                    <ChevronLeft size={18} />
+                  </button>
+
+                  <button
+                    onClick={() =>
+                      setPage((p) =>
+                        Math.min(totalPages, p + 1)
+                      )
+                    }
+                    disabled={currentPage === totalPages}
+                    className="rounded-lg border p-2 disabled:opacity-40"
+                  >
+                    <ChevronRight size={18} />
+                  </button>
+                </div>
+              </div>
+            </>
           )}
         </div>
 
+        {/* Student Profile */}
         {selectedStudent && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
-            <div className="my-auto w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            onClick={() => setSelectedStudent(null)}
+          >
+            <div
+              className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="mb-6 flex items-center justify-between">
-                <h2 className="text-xl font-bold text-[#082C8B]">
-                  Student Profile
-                </h2>
+                <div>
+                  <p className="text-xs font-bold tracking-wider text-[#12B6AE]">
+                    MEDCRAFT STUDENT
+                  </p>
+                  <h2 className="mt-1 text-xl font-bold text-[#082C8B]">
+                    Student Profile
+                  </h2>
+                </div>
 
                 <button
                   onClick={() => setSelectedStudent(null)}
                   className="rounded-lg p-2 hover:bg-slate-100"
                 >
-                  <X size={20} />
+                  <X size={21} />
                 </button>
               </div>
 
-              <div className="mb-6 flex flex-col items-center">
-                {selectedStudent.profile_photo_url ? (
-                  <img
-                    src={selectedStudent.profile_photo_url}
-                    alt={selectedStudent.full_name}
-                    className="mb-3 h-24 w-24 rounded-full object-cover"
-                  />
-                ) : (
-                  <div className="mb-3 flex h-24 w-24 items-center justify-center rounded-full bg-blue-50 text-3xl font-bold text-[#082C8B]">
-                    {selectedStudent.full_name.charAt(0).toUpperCase()}
-                  </div>
-                )}
+              <h3 className="text-xl font-bold">
+                {selectedStudent.full_name || "Unnamed Student"}
+              </h3>
 
-                <h3 className="text-xl font-bold text-slate-800">
-                  {selectedStudent.full_name}
-                </h3>
+              <div className="mt-2 space-y-2 text-sm text-slate-500">
+                <p className="flex items-center gap-2">
+                  <Mail size={15} />
+                  {selectedStudent.email || "No email"}
+                </p>
 
-                <p className="text-sm text-slate-500">
-                  {selectedStudent.email}
+                <p className="flex items-center gap-2">
+                  <Phone size={15} />
+                  {selectedStudent.phone || "No phone number"}
                 </p>
               </div>
 
-              <div className="space-y-4 text-sm">
-                <div className="flex justify-between gap-4 border-b pb-3">
-                  <span className="text-slate-500">Phone</span>
-                  <span className="font-semibold">
-                    {selectedStudent.phone || "Not provided"}
-                  </span>
-                </div>
-
-                <div className="flex justify-between gap-4 border-b pb-3">
+              <div className="mt-7 space-y-4 text-sm">
+                <div className="flex justify-between gap-3 border-b pb-3">
                   <span className="text-slate-500">Programme</span>
-                  <span className="text-right font-semibold">
-                    {courseName(selectedStudent.course_id)}
-                  </span>
+                  <strong className="text-right">
+                    {selectedStudent.programme || "Not assigned"}
+                  </strong>
                 </div>
 
-                <div className="flex justify-between gap-4 border-b pb-3">
+                <div className="flex justify-between gap-3 border-b pb-3">
                   <span className="text-slate-500">Cohort</span>
-                  <span className="font-semibold">
-                    {selectedStudent.cohort || "Not assigned"}
-                  </span>
+                  <strong className="text-right">
+                    {selectedStudent.cohort}
+                  </strong>
                 </div>
 
-                <div className="flex justify-between gap-4 border-b pb-3">
+                <div className="flex justify-between gap-3 border-b pb-3">
                   <span className="text-slate-500">Enrollment</span>
                   {statusBadge(selectedStudent.enrollment_status)}
                 </div>
 
-                <div className="flex justify-between gap-4 border-b pb-3">
+                <div className="flex justify-between gap-3 border-b pb-3">
                   <span className="text-slate-500">Payment</span>
                   {paymentBadge(selectedStudent.payment_status)}
                 </div>
 
-                <div className="flex justify-between gap-4 border-b pb-3">
-                  <span className="text-slate-500">Enrollment Date</span>
-                  <span className="font-semibold">
-                    {selectedStudent.enrollment_date
-                      ? new Date(selectedStudent.enrollment_date).toLocaleDateString()
-                      : "Not recorded"}
-                  </span>
+                <div className="flex justify-between gap-3 border-b pb-3">
+                  <span className="text-slate-500">Registration Date</span>
+                  <strong>
+                    {formatDate(selectedStudent.created_at)}
+                  </strong>
                 </div>
 
-                <div>
-                  <p className="mb-2 text-slate-500">Administrative Notes</p>
-                  <p className="rounded-lg bg-slate-50 p-3 text-slate-700">
-                    {selectedStudent.notes || "No notes recorded."}
-                  </p>
+                <div className="flex justify-between gap-3 border-b pb-3">
+                  <span className="text-slate-500">Payment Date</span>
+                  <strong>
+                    {formatDate(selectedStudent.paid_at)}
+                  </strong>
                 </div>
+
+                <div className="flex justify-between gap-3 border-b pb-3">
+                  <span className="text-slate-500">Record Source</span>
+                  <strong>{selectedStudent.source}</strong>
+                </div>
+
+                {selectedStudent.notes && (
+                  <div className="rounded-lg bg-amber-50 p-3">
+                    <p className="mb-1 font-semibold text-amber-800">
+                      Registration Notes
+                    </p>
+                    <p className="text-amber-700">
+                      {selectedStudent.notes}
+                    </p>
+                  </div>
+                )}
               </div>
 
               <button
-                onClick={() => {
-                  editStudent(selectedStudent);
-                  setSelectedStudent(null);
-                }}
-                className="mt-6 w-full rounded-lg bg-[#082C8B] py-3 font-semibold text-white hover:bg-blue-900"
+                onClick={() => setSelectedStudent(null)}
+                className="mt-7 w-full rounded-lg bg-[#082C8B] py-3 font-semibold text-white transition hover:bg-blue-900"
               >
-                Edit Student Information
+                Close Profile
               </button>
             </div>
           </div>
