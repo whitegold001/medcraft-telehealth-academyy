@@ -189,15 +189,7 @@ function handleZoomValidation(
   );
 }
 // AUTOMATICALLY SYNC ZOOM MEETING STATUS
-useEffect(() => {
-  const interval = window.setInterval(() => {
-    if (document.visibilityState === "visible") {
-      void loadData();
-    }
-  }, 10000);
 
-  return () => window.clearInterval(interval);
-}, [loadData]);
 // =====================================================
 // NORMALIZE STUDENT STATUS
 // =====================================================
