@@ -1,18 +1,12 @@
 
 import { NextResponse, connection } from "next/server";
-
-import {
-  createClient as createSupabaseAdmin,
-} from "@supabase/supabase-js";
+import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
 
 // =====================================================
 // MEDCRAFT STUDENT LIVE CLASSES
-//
-// One Zoom link per class, shared by its cohort.
-// Only authenticated, paid, active cohort students
-// can retrieve the link.
-//
-// Never return the administrator start_url.
+// Only an actual Zoom-started meeting can appear as LIVE.
+// Only paid, active cohort students can access class links.
+// Never expose the administrator start_url.
 // =====================================================
 
 function getAdminClient() {
@@ -45,6 +39,41 @@ function isEligible(
   );
 }
 
+// A class is live only when:
+// 1. The database status is exactly "live".
+// 2. Zoom has supplied a live_started_at timestamp.
+// 3. The meeting has not been ended.
+
+function getClassStatus(item: any): string {
+  const status = normalize(item.status);
+
+  if (
+    status === "completed" ||
+    status === "ended" ||
+    status === "finished" ||
+    item.live_ended_at
+  ) {
+    return "completed";
+  }
+
+  if (
+    status === "cancelled" ||
+    status === "canceled"
+  ) {
+    return "cancelled";
+  }
+
+  if (
+    status === "live" &&
+    item.live_started_at &&
+    !item.live_ended_at
+  ) {
+    return "live";
+  }
+
+  return "scheduled";
+}
+
 // =====================================================
 // GET STUDENT LIVE CLASSES
 // =====================================================
@@ -55,13 +84,8 @@ export async function GET(request: Request) {
   try {
     // 1. Authenticate student.
 
-    const authorization =
-      request.headers.get("authorization");
-
-    const tokenMatch = authorization?.match(
-      /^Bearer\s+(.+)$/i
-    );
-
+    const authorization = request.headers.get("authorization");
+    const tokenMatch = authorization?.match(/^Bearer\s+(.+)$/i);
     const token = tokenMatch?.[1];
 
     if (!token) {
@@ -91,7 +115,7 @@ export async function GET(request: Request) {
       );
     }
 
-    // 2. Load profile.
+    // 2. Load student profile.
 
     const {
       data: profile,
@@ -177,14 +201,14 @@ export async function GET(request: Request) {
         },
         {
           headers: {
-            "Cache-Control": "private, no-store",
+            "Cache-Control": "private, no-store, max-age=0",
           },
         }
       );
     }
 
-    // 5. Retrieve classes belonging to those cohorts.
-    // start_url is deliberately excluded.
+    // 5. Retrieve classes for eligible cohorts.
+    // Never select or expose the Zoom administrator start_url.
 
     const {
       data: classData,
@@ -213,38 +237,50 @@ export async function GET(request: Request) {
       throw new Error(classError.message);
     }
 
-    // 6. Keep scheduled and live classes.
-    // Return only the student's shared cohort link.
+    // 6. Determine each class status independently.
 
     const liveClasses = (classData || [])
+      .map((item: any) => {
+        const actualStatus = getClassStatus(item);
+
+        return {
+          id: item.id,
+          title: item.title,
+          description: item.description,
+          course_id: item.course_id,
+          cohort_id: item.cohort_id,
+          join_url: item.join_url,
+          scheduled_at: item.scheduled_at,
+          start_time: item.start_time || item.scheduled_at,
+          duration_minutes: item.duration_minutes || 120,
+          timezone: item.timezone || "Africa/Lagos",
+          status: actualStatus,
+          live_started_at:
+            actualStatus === "live"
+              ? item.live_started_at
+              : null,
+          live_ended_at: item.live_ended_at,
+        };
+      })
+      // Completed and cancelled classes are not shown here.
       .filter((item: any) =>
-        ["scheduled", "live"].includes(
-          normalize(item.status)
-        )
+        ["scheduled", "live"].includes(item.status)
       )
-      .map((item: any) => ({
-        id: item.id,
-        title: item.title,
-        description: item.description,
-        course_id: item.course_id,
-        cohort_id: item.cohort_id,
-        join_url: item.join_url,
-        scheduled_at: item.scheduled_at,
-        start_time: item.start_time || item.scheduled_at,
-        duration_minutes: item.duration_minutes || 120,
-        timezone: item.timezone || "Africa/Lagos",
-        status: normalize(item.status),
-        live_started_at: item.live_started_at,
-        live_ended_at: item.live_ended_at,
-      }))
       .sort((a: any, b: any) => {
-        if (a.status === "live" && b.status !== "live") return -1;
-        if (b.status === "live" && a.status !== "live") return 1;
+        if (a.status === "live" && b.status !== "live") {
+          return -1;
+        }
+
+        if (b.status === "live" && a.status !== "live") {
+          return 1;
+        }
 
         return String(a.scheduled_at || "").localeCompare(
           String(b.scheduled_at || "")
         );
       });
+
+    // 7. Return fresh, uncached data.
 
     return NextResponse.json(
       {
@@ -259,17 +295,14 @@ export async function GET(request: Request) {
       },
       {
         headers: {
-          "Cache-Control": "private, no-store",
+          "Cache-Control": "private, no-store, max-age=0",
           Pragma: "no-cache",
+          Expires: "0",
         },
       }
     );
-
   } catch (error) {
-    console.error(
-      "MedCraft student live classes error:",
-      error
-    );
+    console.error("MedCraft student live classes error:", error);
 
     return NextResponse.json(
       {

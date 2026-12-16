@@ -25,6 +25,28 @@ function createAdminClient() {
   });
 }
 
+function normalizeStatus(value: unknown): string {
+  const status = String(value || "").toLowerCase().trim();
+
+  if (status === "live" || status === "in_progress") {
+    return "live";
+  }
+
+  if (
+    status === "completed" ||
+    status === "ended" ||
+    status === "finished"
+  ) {
+    return "completed";
+  }
+
+  if (status === "cancelled" || status === "canceled") {
+    return "cancelled";
+  }
+
+  return "scheduled";
+}
+
 async function authorizeAdmin() {
   const supabase = await createClient();
 
@@ -78,11 +100,13 @@ async function authorizeAdmin() {
   };
 }
 
-// GET: Retrieve existing cohorts and live classes.
-export async function GET(request: Request) {
-  try {
-    void request.headers.get("cookie");
+// =====================================================
+// GET: LOAD LIVE CLASSES AND COHORTS
+// Zoom webhook status is authoritative.
+// =====================================================
 
+export async function GET() {
+  try {
     const authorization = await authorizeAdmin();
 
     if (!authorization.authorized) {
@@ -115,17 +139,35 @@ export async function GET(request: Request) {
       throw new Error(`Unable to load cohorts: ${cohortsError.message}`);
     }
 
+    const normalizedClasses = (liveClasses || []).map((item: any) => ({
+      ...item,
+      status: normalizeStatus(item.status),
+      start_time: item.start_time || item.scheduled_at,
+      duration_minutes: item.duration_minutes || 120,
+      timezone: item.timezone || "Africa/Lagos",
+    }));
+
     return NextResponse.json(
       {
         success: true,
-        liveClasses: (liveClasses || []).map((item: any) => ({
-          ...item,
-          start_time: item.start_time || item.scheduled_at,
-        })),
+        liveClasses: normalizedClasses,
         cohorts: cohorts || [],
+        liveCount: normalizedClasses.filter(
+          (item: any) => item.status === "live"
+        ).length,
+        upcomingCount: normalizedClasses.filter(
+          (item: any) => item.status === "scheduled"
+        ).length,
+        completedCount: normalizedClasses.filter(
+          (item: any) => item.status === "completed"
+        ).length,
       },
       {
-        headers: { "Cache-Control": "private, no-store" },
+        headers: {
+          "Cache-Control": "private, no-store, max-age=0",
+          Pragma: "no-cache",
+          Expires: "0",
+        },
       }
     );
   } catch (error) {
@@ -134,20 +176,24 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Unable to load live classes.",
+        error:
+          error instanceof Error
+            ? error.message
+            : "Unable to load live classes.",
       },
       { status: 500 }
     );
   }
 }
 
-// POST: Create a Zoom meeting and save it to Supabase.
+// =====================================================
+// POST: CREATE ZOOM MEETING
+// =====================================================
+
 export async function POST(request: Request) {
   let createdMeetingId: string | null = null;
 
   try {
-    void request.headers.get("cookie");
-
     const authorization = await authorizeAdmin();
 
     if (!authorization.authorized) {
@@ -167,14 +213,20 @@ export async function POST(request: Request) {
 
     if (!title || title.length > 150) {
       return NextResponse.json(
-        { success: false, error: "Enter a valid class title of up to 150 characters." },
+        {
+          success: false,
+          error: "Enter a valid class title of up to 150 characters.",
+        },
         { status: 400 }
       );
     }
 
     if (description.length > 3000) {
       return NextResponse.json(
-        { success: false, error: "Description cannot exceed 3000 characters." },
+        {
+          success: false,
+          error: "Description cannot exceed 3000 characters.",
+        },
         { status: 400 }
       );
     }
@@ -186,7 +238,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Confirm that the selected cohort exists.
     const { data: cohort, error: cohortError } = await admin
       .from("cohorts")
       .select("id")
@@ -195,7 +246,10 @@ export async function POST(request: Request) {
 
     if (cohortError || !cohort) {
       return NextResponse.json(
-        { success: false, error: "The selected cohort could not be found. Refresh and try again." },
+        {
+          success: false,
+          error: "The selected cohort could not be found. Refresh and try again.",
+        },
         { status: 400 }
       );
     }
@@ -211,14 +265,20 @@ export async function POST(request: Request) {
 
     if (scheduledDate.getTime() <= Date.now()) {
       return NextResponse.json(
-        { success: false, error: "The class date and time must be in the future." },
+        {
+          success: false,
+          error: "The class date and time must be in the future.",
+        },
         { status: 400 }
       );
     }
 
     if (!Number.isInteger(duration) || duration < 15 || duration > 1440) {
       return NextResponse.json(
-        { success: false, error: "Duration must be between 15 minutes and 24 hours." },
+        {
+          success: false,
+          error: "Duration must be between 15 minutes and 24 hours.",
+        },
         { status: 400 }
       );
     }
@@ -251,6 +311,8 @@ export async function POST(request: Request) {
         duration_minutes: duration,
         timezone: "Africa/Lagos",
         status: "scheduled",
+        live_started_at: null,
+        live_ended_at: null,
         created_by: user.id,
       })
       .select("*")
@@ -268,6 +330,7 @@ export async function POST(request: Request) {
         message: "Zoom live class created and saved successfully.",
         liveClass: {
           ...savedMeeting,
+          status: "scheduled",
           start_time: savedMeeting.start_time || savedMeeting.scheduled_at,
         },
       },
@@ -275,7 +338,9 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     const errorMessage =
-      error instanceof Error ? error.message : "Unable to create Zoom live class.";
+      error instanceof Error
+        ? error.message
+        : "Unable to create Zoom live class.";
 
     console.error("Zoom live class creation error:", errorMessage);
 
