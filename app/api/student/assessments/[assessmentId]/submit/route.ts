@@ -1,103 +1,138 @@
 
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
+import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { generateCertificate } from "@/lib/certificates/generateCertificate";
+
+
+
+type RouteContext = {
+  params: Promise<{ assessmentId: string }>;
+};
+
+type SubmittedAnswers = Record<string, string>;
+
+type Question = {
+  id: string;
+  correct_answer: string;
+  marks: number | null;
+};
+
+function errorResponse(message: string, status: number) {
+  return NextResponse.json(
+    { success: false, error: message },
+    { status }
+  );
+}
 
 export async function POST(
-  request: Request,
-  { params }: { params: Promise<{ assessmentId: string }> }
+  request: NextRequest,
+  { params }: RouteContext
 ) {
   try {
     const { assessmentId } = await params;
+
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        assessmentId
+      )
+    ) {
+      return errorResponse("Invalid assessment ID.", 400);
+    }
+
     const supabase = await createClient();
 
-    // 1. Authenticate student
+    // 1. Authenticate student.
     const {
       data: { user },
       error: authError,
     } = await supabase.auth.getUser();
 
     if (authError || !user) {
-      return NextResponse.json(
-        { error: "Please sign in first." },
-        { status: 401 }
+      return errorResponse(
+        "Your session has expired. Please sign in again.",
+        401
       );
     }
 
-    // 2. Get student profile
-    const { data: profile, error: profileError } =
-      await supabase
-        .from("profiles")
-        .select(
-          "id, full_name, programme, cohort_id, enrollment_status"
-        )
-        .eq("id", user.id)
-        .single();
+    // 2. Retrieve student record.
+    const { data: student, error: studentError } = await supabase
+      .from("students")
+      .select(
+        "id, full_name, email, cohort_id, enrollment_status, auth_user_id, user_id"
+      )
+      .or(`auth_user_id.eq.${user.id},user_id.eq.${user.id}`)
+      .maybeSingle();
 
-    if (profileError || !profile) {
-      return NextResponse.json(
-        { error: "Student profile not found." },
-        { status: 404 }
+    if (studentError) {
+      console.error("Student lookup error:", studentError);
+
+      return errorResponse(
+        "Unable to retrieve your student record.",
+        500
       );
     }
 
-    if (
-      !profile.full_name ||
-      !profile.programme ||
-      profile.enrollment_status?.toLowerCase() !== "active"
-    ) {
-      return NextResponse.json(
-        { error: "Your student enrolment is not active." },
-        { status: 403 }
+    if (!student) {
+      return errorResponse(
+        "Your student record is not linked to your login. Please contact the academy administrator.",
+        403
       );
     }
 
-    // 3. Get published assessment
+    if (student.enrollment_status?.toLowerCase() !== "active") {
+      return errorResponse(
+        "Your student enrolment is not active.",
+        403
+      );
+    }
+
+    // 3. Retrieve published assessment.
     const { data: assessment, error: assessmentError } =
       await supabase
         .from("assessments")
-        .select(
-          "id, title, course_id, cohort_id, total_marks, pass_mark"
-        )
+        .select("id, title, cohort_id, pass_mark, status")
         .eq("id", assessmentId)
         .eq("status", "published")
-        .single();
+        .maybeSingle();
 
-    if (assessmentError || !assessment) {
-      return NextResponse.json(
-        { error: "Assessment not found or unavailable." },
-        { status: 404 }
+    if (assessmentError) {
+      console.error("Assessment lookup error:", assessmentError);
+
+      return errorResponse(
+        "Unable to retrieve the examination.",
+        500
       );
     }
 
-    // 4. Check cohort access
+    if (!assessment) {
+      return errorResponse(
+        "Assessment not found or unavailable.",
+        404
+      );
+    }
+
+    // 4. Verify student cohort.
     if (
       assessment.cohort_id &&
-      assessment.cohort_id !== profile.cohort_id
+      assessment.cohort_id !== student.cohort_id
     ) {
-      return NextResponse.json(
-        { error: "This assessment is not assigned to your cohort." },
-        { status: 403 }
+      return errorResponse(
+        "This assessment is not assigned to your cohort.",
+        403
       );
     }
 
-    // 5. Get examination questions and answer key
-    const { data: questions, error: questionError } =
-      await supabase
-        .from("assessment_questions")
-        .select(
-          "id, correct_answer, marks, option_a, option_b, option_c, option_d"
-        )
-        .eq("assessment_id", assessmentId);
+    // 5. Read submitted answers.
+    let body: { answers?: SubmittedAnswers };
 
-    if (questionError || !questions || questions.length === 0) {
-      return NextResponse.json(
-        { error: "No examination questions are available." },
-        { status: 400 }
-      );
+    try {
+      body = await request.json();
+    } catch {
+      return errorResponse("Invalid submission data.", 400);
     }
 
-    // 6. Receive submitted answers
-    const body = await request.json();
     const answers = body.answers;
 
     if (
@@ -105,131 +140,490 @@ export async function POST(
       typeof answers !== "object" ||
       Array.isArray(answers)
     ) {
-      return NextResponse.json(
-        { error: "Invalid examination answers." },
-        { status: 400 }
+      return errorResponse("Please submit your answers.", 400);
+    }
+
+    // 6. Retrieve examination questions.
+    const { data: questions, error: questionsError } =
+      await supabase
+        .from("assessment_questions")
+        .select("id, correct_answer, marks")
+        .eq("assessment_id", assessmentId);
+
+    if (questionsError) {
+      console.error("Question retrieval error:", questionsError);
+
+      return errorResponse(
+        "Unable to retrieve examination questions.",
+        500
       );
     }
 
-    const questionIds = new Set(questions.map(q => q.id));
+    const questionList = (questions ?? []) as Question[];
 
-    if (
-      Object.keys(answers).some(id => !questionIds.has(id)) ||
-      Object.values(answers).some(
-        answer =>
-          typeof answer !== "string" ||
-          !["A", "B", "C", "D"].includes(answer)
-      )
-    ) {
-      return NextResponse.json(
-        { error: "Invalid answer submission." },
-        { status: 400 }
+    if (!questionList.length) {
+      return errorResponse(
+        "This examination has no questions.",
+        400
       );
     }
 
-    // 7. Automatically mark examination
-    let score = 0;
+    // 7. Validate answers.
+    const questionIds = new Set(
+      questionList.map((question) => question.id)
+    );
 
-    for (const question of questions) {
-      const selected = answers[question.id];
+    if (Object.keys(answers).length !== questionList.length) {
+      return errorResponse(
+        "Please answer every examination question.",
+        400
+      );
+    }
 
+    for (const [questionId, answer] of Object.entries(answers)) {
       if (
-        selected &&
-        selected === question.correct_answer.toUpperCase()
+        !questionIds.has(questionId) ||
+        typeof answer !== "string" ||
+        !["A", "B", "C", "D"].includes(
+          answer.trim().toUpperCase()
+        )
       ) {
-        score += Number(question.marks || 1);
+        return errorResponse(
+          "Your submission contains invalid answers.",
+          400
+        );
       }
     }
 
-    const totalMarks = questions.reduce(
-      (sum, question) => sum + Number(question.marks || 1),
-      0
+    // 8. Calculate score securely on the server.
+    let score = 0;
+    let totalMarks = 0;
+
+    for (const question of questionList) {
+      const marks = Number(question.marks ?? 1);
+
+      const correctAnswer = String(
+        question.correct_answer ?? ""
+      ).trim().toUpperCase();
+
+      const submittedAnswer = answers[
+        question.id
+      ].trim().toUpperCase();
+
+      if (
+        !Number.isFinite(marks) ||
+        marks <= 0 ||
+        !["A", "B", "C", "D"].includes(correctAnswer)
+      ) {
+        console.error(
+          "Invalid question configuration:",
+          question.id
+        );
+
+        return errorResponse(
+          "The examination has an invalid marking configuration.",
+          500
+        );
+      }
+
+      totalMarks += marks;
+
+      if (submittedAnswer === correctAnswer) {
+        score += marks;
+      }
+    }
+
+    score = Number(score.toFixed(2));
+    totalMarks = Number(totalMarks.toFixed(2));
+
+    const percentage = Number(
+      ((score / totalMarks) * 100).toFixed(2)
     );
 
-    if (totalMarks <= 0) {
-      return NextResponse.json(
-        { error: "Invalid examination marking configuration." },
-        { status: 400 }
-      );
-    }
-
     const passMark = Number(assessment.pass_mark ?? 50);
-    const passed = score >= passMark;
 
-    // 8. Determine next attempt number
-    const { data: previousAttempts, error: attemptError } =
-      await supabase
-        .from("exam_results")
-        .select("attempt_number")
-        .eq("student_id", user.id)
-        .eq("programme_name", profile.programme)
-        .eq("cohort_id", profile.cohort_id);
-
-    if (attemptError) {
-      return NextResponse.json(
-        { error: "Unable to retrieve examination attempts." },
-        { status: 500 }
+    if (
+      !Number.isFinite(passMark) ||
+      passMark < 0 ||
+      passMark > 100
+    ) {
+      return errorResponse(
+        "Invalid examination pass mark.",
+        500
       );
     }
 
-    const attemptNumber =
-      Math.max(
-        0,
-        ...(previousAttempts || []).map(
-          item => Number(item.attempt_number)
-        )
-      ) + 1;
+    const passed = percentage >= passMark;
 
-    // 9. Save examination result
-    const { data: result, error: saveError } =
-      await supabase
-        .from("exam_results")
-        .insert({
-          student_id: user.id,
-          programme_name: profile.programme,
-          cohort_id: profile.cohort_id,
-          score,
-          total_marks: totalMarks,
-          pass_mark: passMark,
-          passed,
-          attempt_number: attemptNumber,
-          submitted_at: new Date().toISOString(),
-        })
-        .select()
-        .single();
+    // 9. Save examination attempt.
+    const {
+      data: savedRows,
+      error: saveError,
+    } = await supabase.rpc("record_assessment_attempt", {
+      p_assessment_id: assessmentId,
+      p_student_id: student.id,
+      p_score: score,
+      p_total_marks: totalMarks,
+      p_pass_mark: passMark,
+      p_passed: passed,
+      p_answers: answers,
+    });
 
     if (saveError) {
-      console.error("Exam result error:", saveError);
+      console.error("Assessment RPC failed:", {
+        message: saveError.message,
+        details: saveError.details,
+        hint: saveError.hint,
+        code: saveError.code,
+      });
 
-      return NextResponse.json(
-        { error: "Unable to save examination result." },
-        { status: 500 }
+      return errorResponse(
+        "Your examination could not be saved. Please try again.",
+        500
       );
     }
 
-    // 10. Return result
+    // 10. Confirm saved result.
+    let savedResult: any = Array.isArray(savedRows)
+      ? savedRows[0]
+      : savedRows;
+
+    if (!savedResult) {
+      const {
+        data: confirmedResult,
+        error: confirmationError,
+      } = await supabase
+        .from("assessment_results")
+        .select(`
+          id,
+          assessment_id,
+          student_id,
+          score,
+          total_marks,
+          percentage,
+          pass_mark,
+          passed,
+          result_status,
+          attempt_number,
+          submitted_at
+        `)
+        .eq("assessment_id", assessmentId)
+        .eq("student_id", student.id)
+        .order("attempt_number", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (confirmationError) {
+        console.error(
+          "Confirmation lookup failed:",
+          confirmationError
+        );
+      } else {
+        savedResult = confirmedResult;
+      }
+    }
+
+    if (!savedResult) {
+      console.error("Examination result confirmation failed.");
+
+      return errorResponse(
+        "Your examination could not be confirmed. Please contact support.",
+        500
+      );
+    }
+
+    // 11. Automatically issue and generate certificate.
+    let certificate: any = null;
+    let certificateError: string | null = null;
+
+    if (savedResult.passed === true) {
+      try {
+        if (!student.cohort_id) {
+          throw new Error(
+            "Your student record does not have an assigned cohort."
+          );
+        }
+
+        // Validate administrator credentials.
+        const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+        const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+        if (!supabaseUrl || !serviceRoleKey) {
+          throw new Error(
+            "Certificate storage configuration is missing."
+          );
+        }
+
+        // Create privileged Supabase client.
+        const admin = createSupabaseAdmin(
+          supabaseUrl,
+          serviceRoleKey,
+          {
+            auth: {
+              autoRefreshToken: false,
+              persistSession: false,
+            },
+          }
+        );
+
+        // Retrieve cohort.
+        const { data: cohort, error: cohortError } =
+          await admin
+            .from("cohorts")
+            .select("id, name, course_id")
+            .eq("id", student.cohort_id)
+            .maybeSingle();
+
+        if (cohortError) throw cohortError;
+
+        if (!cohort) {
+          throw new Error("Unable to find your assigned cohort.");
+        }
+
+        // Retrieve programme.
+        const { data: course, error: courseError } =
+          await admin
+            .from("courses")
+            .select("id, title")
+            .eq("id", cohort.course_id)
+            .maybeSingle();
+
+        if (courseError) throw courseError;
+
+        if (!course?.title) {
+          throw new Error("Unable to identify your programme.");
+        }
+
+        const programmeName = course.title;
+        const cohortName = cohort.name;
+
+        // Check for existing certificate.
+        const {
+          data: existingCertificate,
+          error: existingError,
+        } = await admin
+          .from("certificates")
+          .select(`
+            id,
+            certificate_id,
+            verification_token,
+            student_name,
+            programme_name,
+            cohort_name,
+            issue_date,
+            exam_score,
+            pass_mark,
+            certificate_url,
+            status
+          `)
+          .eq("student_id", student.id)
+          .eq("programme_name", programmeName)
+          .eq("cohort_name", cohortName)
+          .maybeSingle();
+
+        if (existingError) throw existingError;
+
+        // Reuse existing certificate or create a new one.
+        if (existingCertificate) {
+          certificate = existingCertificate;
+        } else {
+          const certificateId =
+            `MCTA-${new Date().getFullYear()}-${randomUUID()
+              .slice(0, 8)
+              .toUpperCase()}`;
+
+          const verificationToken = randomUUID();
+
+          const { data: newCertificate, error: insertError } =
+            await admin
+              .from("certificates")
+              .insert({
+                student_id: student.id,
+                student_name: student.full_name,
+                programme_name: programmeName,
+                cohort_name: cohortName,
+                certificate_id: certificateId,
+                verification_token: verificationToken,
+                issue_date: new Date()
+                  .toISOString()
+                  .slice(0, 10),
+                exam_score: Number(savedResult.percentage),
+                pass_mark: Number(savedResult.pass_mark),
+                status: "issued",
+              })
+              .select(`
+                id,
+                certificate_id,
+                verification_token,
+                student_name,
+                programme_name,
+                cohort_name,
+                issue_date,
+                exam_score,
+                pass_mark,
+                certificate_url,
+                status
+              `)
+              .single();
+
+          if (insertError) {
+            // Check whether another request created it.
+            if (insertError.code === "23505") {
+              const {
+                data: duplicate,
+                error: duplicateError,
+              } = await admin
+                .from("certificates")
+                .select(`
+                  id,
+                  certificate_id,
+                  verification_token,
+                  student_name,
+                  programme_name,
+                  cohort_name,
+                  issue_date,
+                  exam_score,
+                  pass_mark,
+                  certificate_url,
+                  status
+                `)
+                .eq("student_id", student.id)
+                .eq("programme_name", programmeName)
+                .eq("cohort_name", cohortName)
+                .maybeSingle();
+
+              if (duplicateError) throw duplicateError;
+
+              if (!duplicate) throw insertError;
+
+              certificate = duplicate;
+            } else {
+              throw insertError;
+            }
+          } else {
+            certificate = newCertificate;
+          }
+        }
+
+        // Generate PDF if it does not already exist.
+        if (!certificate.certificate_url) {
+          const siteUrl = (
+            process.env.NEXT_PUBLIC_SITE_URL ||
+            "http://localhost:3000"
+          ).replace(/\/$/, "");
+
+          const verificationUrl =
+            `${siteUrl}/verify-certificate/${encodeURIComponent(
+              certificate.verification_token
+            )}`;
+
+          const pdfBuffer = await generateCertificate({
+            studentName: certificate.student_name,
+            programmeName: certificate.programme_name,
+            certificateId: certificate.certificate_id,
+            issueDate: certificate.issue_date,
+            cohortName: certificate.cohort_name,
+            verificationUrl,
+          });
+
+          // Upload generated PDF.
+          const storagePath =
+            `issued/${certificate.certificate_id}.pdf`;
+
+          const { error: uploadError } = await admin.storage
+            .from("certificates")
+            .upload(storagePath, pdfBuffer, {
+              contentType: "application/pdf",
+              upsert: true,
+            });
+
+          if (uploadError) throw uploadError;
+
+          // Save PDF storage path.
+          const {
+            data: updatedCertificate,
+            error: updateError,
+          } = await admin
+            .from("certificates")
+            .update({
+              certificate_url: storagePath,
+            })
+            .eq("id", certificate.id)
+            .select(`
+              id,
+              certificate_id,
+              verification_token,
+              student_name,
+              programme_name,
+              cohort_name,
+              issue_date,
+              exam_score,
+              pass_mark,
+              certificate_url,
+              status
+            `)
+            .single();
+
+          if (updateError) throw updateError;
+
+          certificate = updatedCertificate;
+        }
+
+      } catch (issuanceError) {
+        console.error(
+          "Automatic certificate issuance failed:",
+          issuanceError
+        );
+
+        certificateError =
+          issuanceError instanceof Error
+            ? issuanceError.message
+            : "Certificate issuance could not be completed.";
+      }
+    }
+
+    // 12. Return examination result and certificate.
     return NextResponse.json({
       success: true,
-      message: passed
-        ? "Congratulations! You passed the examination."
-        : "You did not reach the required pass mark.",
+      message: "Your examination was submitted successfully.",
+
       result: {
-        score,
-        total_marks: totalMarks,
-        pass_mark: passMark,
-        percentage: Math.round(
-          (score / totalMarks) * 100
-        ),
-        passed,
-        attempt_number: attemptNumber,
+        id: savedResult.id,
+        assessment_id: assessmentId,
+        assessment_title: assessment.title,
+        score: Number(savedResult.score),
+        total_marks: Number(savedResult.total_marks),
+        percentage: Number(savedResult.percentage),
+        pass_mark: Number(savedResult.pass_mark),
+        passed: savedResult.passed,
+        result_status: savedResult.result_status,
+        attempt_number: savedResult.attempt_number,
+        submitted_at: savedResult.submitted_at,
       },
+
+      certificate: certificate
+        ? {
+            issued: true,
+            ...certificate,
+          }
+        : {
+            issued: false,
+            error: certificateError,
+          },
     });
 
   } catch (error) {
-    console.error("Examination submission error:", error);
+    console.error(
+      "Unexpected examination submission error:",
+      error
+    );
 
     return NextResponse.json(
-      { error: "An unexpected error occurred." },
+      {
+        success: false,
+        error:
+          "An unexpected error occurred while submitting your examination.",
+      },
       { status: 500 }
     );
   }

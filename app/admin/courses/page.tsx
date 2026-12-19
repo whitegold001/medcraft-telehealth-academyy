@@ -318,7 +318,7 @@ export default function CourseManagementPage() {
 
       if (listError) throw listError;
 
-      const files = (data || []).filter(
+      const files = ((data || []) as { name: string }[]).filter(
         (file) => file.name && !file.name.startsWith(".")
       );
 
@@ -778,3 +778,4 @@ export default function CourseManagementPage() {
     </main>
   );
 }
+

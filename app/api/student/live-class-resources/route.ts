@@ -1,243 +1,244 @@
-import { NextResponse, connection } from "next/server";
+
+import { NextRequest, NextResponse } from "next/server";
+import { connection } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
 const BUCKET = "class-resources";
-const SIGNED_URL_SECONDS = 4 * 60 * 60;
+const SIGNED_URL_EXPIRY = 60 * 60;
 
-type JsonRecord = Record<string, unknown>;
-
-function reply(body: JsonRecord, status = 200) {
-  return NextResponse.json(body, {
-    status,
-    headers: {
-      "Cache-Control": "private, no-store, max-age=0",
-      Pragma: "no-cache",
-    },
-  });
-}
-
-function getServerClient() {
+function getAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceKey) {
-    throw new Error(
-      "Server Supabase configuration is missing. Check NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY."
-    );
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!url || !key) {
+    throw new Error("Supabase server configuration is missing.");
   }
 
-  return createClient(url, serviceKey, {
+  return createClient(url, key, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
-      detectSessionInUrl: false,
     },
   });
 }
 
-const normalise = (value: unknown) => String(value ?? "").trim().toLowerCase();
+function json(data: object, status = 200) {
+  return NextResponse.json(data, {
+    status,
+    headers: {
+      "Cache-Control": "no-store, max-age=0",
+    },
+  });
+}
 
-export async function GET(request: Request) {
+function normalize(value: unknown) {
+  return String(value || "").trim().toLowerCase();
+}
+
+export async function GET(request: NextRequest) {
+  // Must remain outside try/catch.
+  // This ensures Next.js handles the prerender bailout correctly.
   await connection();
 
   try {
-    const token = request.headers
-      .get("authorization")
-      ?.match(/^Bearer\s+(.+)$/i)?.[1];
+    const authorization =
+      request.headers.get("authorization");
+
+    const token =
+      authorization?.startsWith("Bearer ")
+        ? authorization.slice(7)
+        : "";
 
     if (!token) {
-      return reply({ success: false, error: "Student login is required." }, 401);
+      return json({
+        success: false,
+        error: "Authentication required.",
+      }, 401);
     }
 
-    const supabase = getServerClient();
-    const { data: authData, error: authError } = await supabase.auth.getUser(token);
-    const user = authData?.user;
+    const supabase = getAdminClient();
+
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser(token);
 
     if (authError || !user) {
-      return reply(
-        { success: false, error: "Your session has expired. Please sign in again." },
-        401
-      );
+      return json({
+        success: false,
+        error: "Invalid student session. Please sign in again.",
+      }, 401);
     }
 
-    // The MedCraft student profile is the primary source of cohort eligibility.
-    // A student with a paid, active profile should not be blocked just because
-    // a duplicate course_enrollments row is absent.
-    const { data: profile, error: profileError } = await supabase
-      .from("profiles")
-      .select("id, role, cohort_id, payment_status, enrollment_status")
-      .eq("id", user.id)
-      .maybeSingle();
+    const { data: profile, error: profileError } =
+      await supabase
+        .from("profiles")
+        .select(`
+          id,
+          role,
+          cohort_id,
+          payment_status,
+          enrollment_status
+        `)
+        .eq("id", user.id)
+        .maybeSingle();
 
-    if (profileError) {
-      throw new Error(`Unable to verify your student profile: ${profileError.message}`);
+    if (profileError) throw profileError;
+
+    if (!profile || normalize(profile.role) !== "student") {
+      return json({
+        success: false,
+        error: "Student access only.",
+      }, 403);
     }
 
-    if (!profile || normalise(profile.role) !== "student") {
-      return reply(
-        { success: false, error: "Student portal access is required." },
-        403
-      );
-    }
+    const paymentStatus = normalize(profile.payment_status);
+    const enrollmentStatus = normalize(profile.enrollment_status);
 
-    const profileEligible =
-      normalise(profile.payment_status) === "paid" &&
-      normalise(profile.enrollment_status) === "active";
+    const paid = [
+      "paid",
+      "completed",
+      "successful",
+      "active",
+    ].includes(paymentStatus);
 
-    const cohortIds = new Set<string>();
-    if (profileEligible && profile.cohort_id) {
-      cohortIds.add(String(profile.cohort_id));
-    }
+    const enrolled = [
+      "active",
+      "approved",
+      "enrolled",
+    ].includes(enrollmentStatus);
 
-    // Fallback for students whose profile has no assigned cohort. If the
-    // profile has a cohort, never let an unrelated/stale enrolment row switch
-    // the student into another cohort.
-    let enrolmentWarning: string | null = null;
-    if (!profile.cohort_id || !profileEligible) {
-      const { data: enrolments, error: enrolmentError } = await supabase
-        .from("course_enrollments")
-        .select("cohort_id")
-        .eq("student_id", user.id)
-        .ilike("payment_status", "paid")
-        .ilike("enrollment_status", "active")
-        .not("cohort_id", "is", null)
-        .range(0, 499);
-
-      if (enrolmentError) {
-        enrolmentWarning = enrolmentError.message;
-      } else {
-        for (const row of enrolments || []) {
-          if (!row.cohort_id) continue;
-          if (!profile.cohort_id || String(row.cohort_id) === String(profile.cohort_id)) {
-            cohortIds.add(String(row.cohort_id));
-          }
-        }
-      }
-    }
-
-    if (cohortIds.size === 0) {
-      return reply({
+    if (!paid || !enrolled || !profile.cohort_id) {
+      return json({
         success: true,
         resources: [],
-        message: enrolmentWarning
-          ? `Your profile is not marked paid and active, and the enrolment check failed: ${enrolmentWarning}`
-          : "Your account does not currently have an active, paid cohort assignment. Please contact MedCraft if this is unexpected.",
-        diagnostics: {
-          profileEligible,
-          profileHasCohort: Boolean(profile.cohort_id),
-          matchedCohorts: 0,
-          matchedClasses: 0,
-          publishedResources: 0,
-          accessibleResources: 0,
-        },
+        message: "Published materials are available to eligible enrolled students.",
       });
     }
 
-    const cohortList = Array.from(cohortIds);
-    const { data: classes, error: classError } = await supabase
-      .from("live_classes")
-      .select("id, title, cohort_id")
-      .in("cohort_id", cohortList)
-      .range(0, 1999);
+    const { data: classes, error: classesError } =
+      await supabase
+        .from("live_classes")
+        .select("id, title")
+        .eq("cohort_id", profile.cohort_id);
 
-    if (classError) {
-      throw new Error(`Unable to load live classes for your cohort: ${classError.message}`);
-    }
+    if (classesError) throw classesError;
 
-    const classIds = (classes || []).map((item) => String(item.id));
-    if (classIds.length === 0) {
-      return reply({
+    if (!classes?.length) {
+      return json({
         success: true,
         resources: [],
-        message: "Your cohort is active, but no Zoom classes are assigned to it yet. Check the cohort selected when the admin created the class.",
-        diagnostics: {
-          profileEligible,
-          matchedCohorts: cohortList.length,
-          matchedClasses: 0,
-          publishedResources: 0,
-          accessibleResources: 0,
-        },
+        message: "No class resources have been shared yet.",
       });
     }
 
-    const { data: rows, error: resourceError } = await supabase
-      .from("live_class_resources")
-      .select(
-        "id, live_class_id, title, description, resource_type, original_file_name, mime_type, file_size_bytes, storage_bucket, storage_path, is_published, created_at"
-      )
-      .in("live_class_id", classIds)
-      .eq("is_published", true)
-      .order("created_at", { ascending: false })
-      .range(0, 999);
+    const classIds = classes.map((item) => item.id);
 
-    if (resourceError) {
-      throw new Error(`Unable to load published class resources: ${resourceError.message}`);
-    }
-
-    const classTitles = new Map<string, string>(
-      (classes || []).map((item) => [String(item.id), String(item.title)])
+    const classTitles = new Map(
+      classes.map((item) => [item.id, item.title])
     );
 
-    const warnings: string[] = [];
-    const signedRows = await Promise.all(
-      (rows || []).map(async (resource) => {
-        const storage = supabase.storage.from(resource.storage_bucket || BUCKET);
-        const [view, download] = await Promise.all([
-          storage.createSignedUrl(resource.storage_path, SIGNED_URL_SECONDS),
-          storage.createSignedUrl(resource.storage_path, SIGNED_URL_SECONDS, {
-            download: resource.original_file_name,
-          }),
-        ]);
+    const { data: resources, error: resourcesError } =
+      await supabase
+        .from("live_class_resources")
+        .select(`
+          id,
+          live_class_id,
+          title,
+          description,
+          resource_type,
+          original_file_name,
+          mime_type,
+          file_size_bytes,
+          storage_path,
+          created_at,
+          is_published
+        `)
+        .in("live_class_id", classIds)
+        .eq("is_published", true)
+        .order("created_at", { ascending: false });
 
-        if (!view.data?.signedUrl || view.error || !download.data?.signedUrl || download.error) {
-          const reason = view.error?.message || download.error?.message || "No signed URL was returned.";
-          warnings.push(`${resource.title}: ${reason}`);
-          console.error("MedCraft signed URL failed", resource.id, reason);
+    if (resourcesError) throw resourcesError;
+
+    const result = await Promise.all(
+      (resources || []).map(async (resource) => {
+        const { data: signed, error: signedError } =
+          await supabase.storage
+            .from(BUCKET)
+            .createSignedUrl(
+              resource.storage_path,
+              SIGNED_URL_EXPIRY
+            );
+
+        if (signedError || !signed?.signedUrl) {
+          console.error(
+            "Unable to create resource preview URL:",
+            signedError
+          );
+          return null;
+        }
+
+        const { data: download, error: downloadError } =
+          await supabase.storage
+            .from(BUCKET)
+            .createSignedUrl(
+              resource.storage_path,
+              SIGNED_URL_EXPIRY,
+              {
+                download: resource.original_file_name,
+              }
+            );
+
+        if (downloadError || !download?.signedUrl) {
+          console.error(
+            "Unable to create resource download URL:",
+            downloadError
+          );
           return null;
         }
 
         return {
           id: resource.id,
           live_class_id: resource.live_class_id,
-          class_title: classTitles.get(String(resource.live_class_id)) || "Class resource",
+          class_title:
+            classTitles.get(resource.live_class_id) || "Live Class",
           title: resource.title,
           description: resource.description,
           resource_type: resource.resource_type,
           original_file_name: resource.original_file_name,
           mime_type: resource.mime_type,
-          file_size_bytes: Number(resource.file_size_bytes),
+          file_size_bytes: resource.file_size_bytes,
           created_at: resource.created_at,
-          signed_url: view.data.signedUrl,
-          download_url: download.data.signedUrl,
+          signed_url: signed.signedUrl,
+          download_url: download.signedUrl,
         };
       })
     );
 
-    const resources = signedRows.filter((item) => item !== null);
-    const message = (rows || []).length === 0
-      ? "No resources have been uploaded for your cohort's classes yet. Once the admin uploads a recording or PDF, it will appear here automatically."
-      : warnings.length > 0
-        ? `${warnings.length} published file(s) could not be opened. Other available resources are shown.`
-        : "";
+    const availableResources = result.filter(
+      (item) => item !== null
+    );
 
-    return reply({
+    return json({
       success: true,
-      resources,
-      message,
-      diagnostics: {
-        profileEligible,
-        matchedCohorts: cohortList.length,
-        matchedClasses: classIds.length,
-        publishedResources: (rows || []).length,
-        accessibleResources: resources.length,
-        signedUrlFailures: warnings.length,
-      },
-      warnings,
+      resources: availableResources,
+      message: availableResources.length
+        ? "Your published class materials are ready."
+        : "No class materials have been shared yet.",
     });
+
   } catch (error) {
-    console.error("Student class resources GET error:", error);
-    return reply({
+    console.error(
+      "MEDCRAFT STUDENT CLASS RESOURCES API ERROR:",
+      error
+    );
+
+    return json({
       success: false,
-      error: error instanceof Error ? error.message : "Unable to load class resources.",
+      error:
+        error instanceof Error
+          ? error.message
+          : "Unable to load class resources.",
     }, 500);
   }
 }

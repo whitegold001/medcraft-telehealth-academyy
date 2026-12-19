@@ -8,16 +8,23 @@ import { verifyPaystackTransaction } from "@/lib/payments/paystack";
 
 // =====================================================
 // MEDCRAFT STUDENT ACCOUNT ACTIVATION API
+// Production-oriented, idempotent activation
 // =====================================================
+
+const PERMITTED_STATUSES = [
+  "invitation_sent",
+  "activation_pending",
+  "processing",
+  "paid",
+  "active",
+];
 
 function createAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!url || !key) {
-    throw new Error(
-      "Supabase server configuration is missing. Check your server environment variables."
-    );
+    throw new Error("Supabase server configuration is missing.");
   }
 
   return createSupabaseAdmin(url, key, {
@@ -29,19 +36,30 @@ function createAdminClient() {
   });
 }
 
-// =====================================================
-// POST: ACTIVATE A PAID STUDENT REGISTRATION
-// =====================================================
+function normalizeEmail(email: string) {
+  return email.trim().toLowerCase();
+}
+
+function errorResponse(
+  message: string,
+  status: number,
+  stage: string
+) {
+  return NextResponse.json(
+    { success: false, error: message, stage },
+    { status }
+  );
+}
 
 export async function POST() {
   await connection();
 
-  let stage = "Starting student account activation";
+  let stage = "Starting account activation";
 
   try {
-    // 1. VERIFY AUTHENTICATED SUPABASE SESSION
+    // 1. AUTHENTICATE STUDENT
 
-    stage = "Verifying student authentication";
+    stage = "Verifying authentication";
 
     const supabase = await createClient();
 
@@ -50,57 +68,41 @@ export async function POST() {
       error: authError,
     } = await supabase.auth.getUser();
 
-    if (authError || !user || !user.email) {
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            "Your account activation session has expired. Please open the latest activation link sent to your email.",
-        },
-        { status: 401 }
+    if (authError || !user?.email) {
+      return errorResponse(
+        "Your activation session has expired. Please sign in again.",
+        401,
+        stage
       );
     }
 
     const admin = createAdminClient();
 
-    // 2. VERIFY AUTH USER DIRECTLY
-
-    stage = "Checking student account";
+    // Verify the authenticated account using the admin client.
 
     const {
       data: authData,
       error: authDataError,
     } = await admin.auth.admin.getUserById(user.id);
 
-    if (authDataError || !authData.user) {
-      throw new Error(
-        "Your Supabase student account could not be verified."
+    if (authDataError || !authData.user?.email) {
+      throw new Error("Unable to verify your Supabase account.");
+    }
+
+    const registeredEmail = normalizeEmail(user.email);
+    const verifiedEmail = normalizeEmail(authData.user.email);
+
+    if (registeredEmail !== verifiedEmail) {
+      return errorResponse(
+        "Your authenticated email could not be verified.",
+        403,
+        stage
       );
     }
 
-    const verifiedEmail =
-      authData.user.email?.trim().toLowerCase();
+    // 2. FIND STUDENT REGISTRATION
 
-    const registeredEmail =
-      user.email.trim().toLowerCase();
-
-    if (!verifiedEmail || verifiedEmail !== registeredEmail) {
-      throw new Error(
-        "Your authenticated email address does not match your student account."
-      );
-    }
-
-    // 3. LOAD STUDENT REGISTRATION
-
-    stage = "Finding your paid registration";
-
-    const permittedStatuses = [
-      "invitation_sent",
-      "activation_pending",
-      "processing",
-      "paid",
-      "active",
-    ];
+    stage = "Finding student registration";
 
     let registration: any = null;
 
@@ -111,7 +113,7 @@ export async function POST() {
       .from("student_registrations")
       .select("*")
       .eq("auth_user_id", user.id)
-      .in("status", permittedStatuses)
+      .in("status", PERMITTED_STATUSES)
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -120,7 +122,7 @@ export async function POST() {
 
     registration = linkedRegistration;
 
-    // Recover an earlier registration using the verified email.
+    // Recover by verified email if not already linked.
 
     if (!registration) {
       const {
@@ -129,8 +131,8 @@ export async function POST() {
       } = await admin
         .from("student_registrations")
         .select("*")
-        .eq("email", registeredEmail)
-        .in("status", permittedStatuses)
+        .ilike("email", registeredEmail)
+        .in("status", PERMITTED_STATUSES)
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -141,8 +143,10 @@ export async function POST() {
     }
 
     if (!registration) {
-      throw new Error(
-        "We could not find a matching paid registration for this email address. Please contact MedCraft Telehealth Academy."
+      return errorResponse(
+        "No matching student registration was found.",
+        404,
+        stage
       );
     }
 
@@ -150,35 +154,39 @@ export async function POST() {
       registration.auth_user_id &&
       registration.auth_user_id !== user.id
     ) {
-      throw new Error(
-        "This registration is linked to another account. Please contact the academy."
+      return errorResponse(
+        "This registration belongs to another account.",
+        403,
+        stage
       );
     }
 
     if (
-      registration.email?.trim().toLowerCase() !==
-      registeredEmail
+      !registration.email ||
+      normalizeEmail(registration.email) !== registeredEmail
     ) {
-      throw new Error(
-        "The registration email does not match your authenticated email address."
+      return errorResponse(
+        "Your registration email does not match your authenticated account.",
+        403,
+        stage
       );
     }
 
-    // 4. PREVENT UNPAID ACTIVATION
-
     if (
-      ["pending_payment", "failed"].includes(
-        registration.status
+      ["pending_payment", "failed", "cancelled"].includes(
+        String(registration.status).toLowerCase()
       )
     ) {
-      throw new Error(
-        "Your registration does not have a completed payment record."
+      return errorResponse(
+        "Your payment has not been completed.",
+        403,
+        stage
       );
     }
 
-    // 5. FIND PAYMENT TRANSACTIONS
+    // 3. FIND PAYMENT TRANSACTIONS
 
-    stage = "Verifying your payment record";
+    stage = "Checking payment transactions";
 
     const {
       data: transactions,
@@ -193,14 +201,16 @@ export async function POST() {
     if (transactionError) throw transactionError;
 
     if (!transactions?.length) {
-      throw new Error(
-        "No payment transaction is linked to your registration."
+      return errorResponse(
+        "No payment transaction was found for this registration.",
+        402,
+        stage
       );
     }
 
-    // 6. VERIFY PAYMENT DIRECTLY WITH PAYSTACK
+    // 4. VERIFY PAYMENT DIRECTLY WITH PAYSTACK
 
-    stage = "Confirming your successful payment";
+    stage = "Verifying Paystack payment";
 
     let verifiedPayment: any = null;
     let selectedTransaction: any = null;
@@ -213,12 +223,17 @@ export async function POST() {
           transaction.reference
         );
 
+        const expectedAmount = Number(transaction.amount_kobo);
+        const actualAmount = Number(verified.amount);
+
         const valid =
           verified.status === "success" &&
           verified.reference === transaction.reference &&
-          Number(verified.amount) ===
-            Number(transaction.amount_kobo) &&
-          verified.currency === transaction.currency;
+          Number.isSafeInteger(expectedAmount) &&
+          expectedAmount > 0 &&
+          actualAmount === expectedAmount &&
+          verified.currency?.toUpperCase() ===
+            transaction.currency?.toUpperCase();
 
         if (valid) {
           verifiedPayment = verified;
@@ -227,19 +242,21 @@ export async function POST() {
         }
       } catch (verificationError) {
         console.error(
-          "Payment verification attempt failed:",
+          "Paystack verification failed:",
           verificationError
         );
       }
     }
 
     if (!verifiedPayment || !selectedTransaction) {
-      throw new Error(
-        "We could not verify a successful payment for this registration. Please contact the academy with your payment reference."
+      return errorResponse(
+        "We could not confirm a successful payment. Please contact the academy.",
+        402,
+        stage
       );
     }
 
-    // 7. SAVE VERIFIED PAYMENT STATUS
+    // 5. CONFIRM PAYMENT RECORD
 
     stage = "Updating payment confirmation";
 
@@ -247,93 +264,188 @@ export async function POST() {
       .from("payment_transactions")
       .update({
         status: "paid",
-        paystack_transaction_id: String(
-          verifiedPayment.id
-        ),
+        paystack_transaction_id: String(verifiedPayment.id),
         paid_at:
           verifiedPayment.paid_at ||
           new Date().toISOString(),
         gateway_response: verifiedPayment,
       })
-      .eq("id", selectedTransaction.id);
+      .eq("id", selectedTransaction.id)
+      .eq("registration_id", registration.id);
 
-    if (paymentUpdateError) {
-      throw paymentUpdateError;
-    }
+    if (paymentUpdateError) throw paymentUpdateError;
 
-    // 8. CHECK EXISTING STUDENT PROFILE
+    // 6. CHECK EXISTING PROFILE
 
     stage = "Checking student profile";
 
     const {
       data: existingProfile,
-      error: profileLookupError,
+      error: profileError,
     } = await admin
       .from("profiles")
       .select("id, role")
       .eq("id", user.id)
       .maybeSingle();
 
-    if (profileLookupError) {
-      throw profileLookupError;
-    }
+    if (profileError) throw profileError;
 
     if (
       existingProfile &&
       String(existingProfile.role).toLowerCase() !== "student"
     ) {
-      throw new Error(
-        "This account is not registered as a student account."
+      return errorResponse(
+        "This account is not registered with the student role.",
+        403,
+        stage
       );
     }
 
-    // 9. CREATE OR REPAIR STUDENT PROFILE
+    // Create or repair the profile.
+    // Assumes profiles.id references auth.users.id.
 
-    stage = "Activating student profile";
-
-    const { error: profileUpdateError } = await admin
+    const { error: profileUpsertError } = await admin
       .from("profiles")
       .upsert(
         {
           id: user.id,
-          full_name:
-            registration.full_name ||
-            authData.user.user_metadata?.full_name ||
-            "Student",
-          email: registeredEmail,
-          programme: registration.programme_name,
-          cohort_id: registration.cohort_id,
           role: "student",
-          payment_status: "paid",
-          enrollment_status: "active",
         },
         {
           onConflict: "id",
         }
       );
 
-    if (profileUpdateError) {
-      throw new Error(
-        `Student profile update failed: ${profileUpdateError.message}`
+    if (profileUpsertError) throw profileUpsertError;
+
+    // 7. FIND EXISTING STUDENT RECORD
+
+    stage = "Finding existing student record";
+
+    let student: any = null;
+
+    const {
+      data: linkedStudent,
+      error: linkedStudentError,
+    } = await admin
+      .from("students")
+      .select("*")
+      .eq("auth_user_id", user.id)
+      .maybeSingle();
+
+    if (linkedStudentError) throw linkedStudentError;
+
+    student = linkedStudent;
+
+    if (!student) {
+      const {
+        data: emailStudent,
+        error: emailStudentError,
+      } = await admin
+        .from("students")
+        .select("*")
+        .ilike("email", registeredEmail)
+        .maybeSingle();
+
+      if (emailStudentError) throw emailStudentError;
+
+      student = emailStudent;
+    }
+
+    if (
+      student?.auth_user_id &&
+      student.auth_user_id !== user.id
+    ) {
+      return errorResponse(
+        "Your student record is already linked to another account. Contact the academy administrator.",
+        403,
+        stage
       );
     }
 
-    // 10. LINK REGISTRATION TO AUTH USER
+    if (
+      student?.user_id &&
+      student.user_id !== user.id
+    ) {
+      return errorResponse(
+        "Your student record contains a conflicting login reference. Contact the academy administrator.",
+        409,
+        stage
+      );
+    }
+
+    // 8. CREATE OR REPAIR STUDENT RECORD
+
+    stage = "Linking student record";
+
+    const studentPayload: Record<string, any> = {
+      auth_user_id: user.id,
+      user_id: user.id,
+      email: registeredEmail,
+      enrollment_status: "active",
+      payment_status: "paid",
+      updated_at: new Date().toISOString(),
+    };
+
+    if (!student) {
+      studentPayload.full_name =
+        registration.full_name ||
+        authData.user.user_metadata?.full_name ||
+        registeredEmail.split("@")[0];
+
+      if (registration.course_id) {
+        studentPayload.course_id = registration.course_id;
+      }
+
+      if (registration.cohort_id) {
+        studentPayload.cohort_id = registration.cohort_id;
+      }
+
+      if (registration.cohort) {
+        studentPayload.cohort = registration.cohort;
+      }
+
+      const { data: newStudent, error: insertStudentError } =
+        await admin
+          .from("students")
+          .insert(studentPayload)
+          .select()
+          .single();
+
+      if (insertStudentError) throw insertStudentError;
+
+      student = newStudent;
+    } else {
+      // Preserve existing name, course and cohort.
+      const { data: updatedStudent, error: updateStudentError } =
+        await admin
+          .from("students")
+          .update(studentPayload)
+          .eq("id", student.id)
+          .select()
+          .single();
+
+      if (updateStudentError) throw updateStudentError;
+
+      student = updatedStudent;
+    }
+
+    // 9. LINK REGISTRATION TO AUTH USER
 
     stage = "Linking student registration";
 
-    const { error: linkError } = await admin
+    const { error: registrationLinkError } = await admin
       .from("student_registrations")
       .update({
         auth_user_id: user.id,
       })
       .eq("id", registration.id);
 
-    if (linkError) throw linkError;
+    if (registrationLinkError) throw registrationLinkError;
 
-    // 11. COMPLETE ACCOUNT ACTIVATION
+    // 10. COMPLETE ACTIVATION
 
-    stage = "Completing student account activation";
+    stage = "Completing student activation";
 
     const { error: activationError } = await admin
       .from("student_registrations")
@@ -345,21 +457,32 @@ export async function POST() {
       })
       .eq("id", registration.id);
 
-    if (activationError) {
-      throw new Error(
-        `Registration activation failed: ${activationError.message}`
-      );
-    }
+    if (activationError) throw activationError;
+
+    // 11. RETURN SUCCESS
 
     console.log(
-      `MedCraft: Student account successfully activated for ${registeredEmail}.`
+      "MEDCRAFT STUDENT ACTIVATED:",
+      {
+        email: registeredEmail,
+        authUserId: user.id,
+        studentId: student.id,
+      }
     );
 
     return NextResponse.json({
       success: true,
       message:
         "Your MedCraft student account has been successfully activated.",
-      email: registeredEmail,
+      student: {
+        id: student.id,
+        full_name: student.full_name,
+        email: student.email,
+        course_id: student.course_id,
+        cohort: student.cohort,
+        cohort_id: student.cohort_id,
+        enrollment_status: student.enrollment_status,
+      },
       dashboard: "/student/dashboard",
     });
 
@@ -370,17 +493,14 @@ export async function POST() {
         : "Unknown activation error.";
 
     console.error(
-      `MEDCRAFT ACCOUNT ACTIVATION FAILED [${stage}]:`,
+      `MEDCRAFT ACTIVATION FAILED [${stage}]:`,
       reason
     );
 
-    return NextResponse.json(
-      {
-        success: false,
-        stage,
-        error: reason,
-      },
-      { status: 400 }
+    return errorResponse(
+      "Account activation could not be completed. Please try again or contact the academy administrator.",
+      500,
+      stage
     );
   }
 }

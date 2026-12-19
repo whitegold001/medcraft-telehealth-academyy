@@ -80,9 +80,10 @@ export default function MediaLibraryPage() {
       setError("Unable to load media: " + error.message);
       setFiles([]);
     } else {
-      const actualFiles = (data || []).filter(
-        (item) => item.id !== null
-      );
+    const actualFiles = ((data || []) as {
+  id: string | null;
+  name: string;
+}[]).filter((item) => item.id !== null);
 
       setFiles(actualFiles);
     }
@@ -447,3 +448,4 @@ export default function MediaLibraryPage() {
     </main>
   );
 }
+

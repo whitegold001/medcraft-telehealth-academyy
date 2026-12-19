@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 type Student = {
@@ -22,7 +22,7 @@ type Cohort = {
   name: string;
   course_id?: string | null;
   start_date?: string | null;
-  status?: string;
+  status: string;
   capacity?: number | null;
 };
 
@@ -31,21 +31,21 @@ export default function CohortAssignmentsPage() {
 
   const [students, setStudents] = useState<Student[]>([]);
   const [cohorts, setCohorts] = useState<Cohort[]>([]);
-  const [selected, setSelected] = useState<Record<string, string>>({});
+  const [selectedCohortId, setSelectedCohortId] = useState("all");
+  const [selectedAssignments, setSelectedAssignments] = useState<
+    Record<string, string>
+  >({});
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState<string | null>(null);
+  const [savingStudentId, setSavingStudentId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  async function loadData() {
+  const loadData = useCallback(async () => {
     setLoading(true);
-    setMessage("");
+    setError("");
 
-    const [studentResult, cohortResult] = await Promise.all([
+    const [studentsResult, cohortsResult] = await Promise.all([
       supabase
         .from("students")
         .select("*")
@@ -54,61 +54,119 @@ export default function CohortAssignmentsPage() {
       supabase
         .from("cohorts")
         .select("id, name, course_id, start_date, status, capacity")
-        .order("created_at", { ascending: false }),
+        .order("start_date", { ascending: true }),
     ]);
 
-    if (studentResult.error) {
-      setMessage("Unable to load students: " + studentResult.error.message);
+    if (studentsResult.error) {
+      setError(`Could not load students: ${studentsResult.error.message}`);
       setLoading(false);
       return;
     }
 
-    if (cohortResult.error) {
-      setMessage("Unable to load cohorts: " + cohortResult.error.message);
+    if (cohortsResult.error) {
+      setError(`Could not load cohorts: ${cohortsResult.error.message}`);
       setLoading(false);
       return;
     }
 
-    setStudents((studentResult.data || []) as Student[]);
-    setCohorts((cohortResult.data || []) as Cohort[]);
+    setStudents((studentsResult.data ?? []) as Student[]);
+    setCohorts((cohortsResult.data ?? []) as Cohort[]);
     setLoading(false);
-  }
+  }, [supabase]);
 
-  function availableCohorts(student: Student) {
-    const matching = cohorts.filter((cohort) => {
-      const active = !cohort.status || cohort.status === "upcoming" ||
-        cohort.status === "active";
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const getStudentCount = (cohortId: string) =>
+    students.filter((student) => student.cohort_id === cohortId).length;
+
+  const assignedStudents = students.filter((student) => student.cohort_id);
+  const unassignedStudents = students.filter((student) => !student.cohort_id);
+
+  const availableCohorts = (student: Student) =>
+    cohorts.filter((cohort) => {
+      const availableStatus = ["active", "upcoming"].includes(
+        cohort.status.toLowerCase()
+      );
 
       const sameCourse =
         !student.course_id ||
         !cohort.course_id ||
         student.course_id === cohort.course_id;
 
-      return active && sameCourse;
+      return availableStatus && sameCourse;
     });
 
-    return matching;
-  }
+  const selectedCohort = cohorts.find(
+    (cohort) => cohort.id === selectedCohortId
+  );
 
-  async function assignStudent(student: Student) {
-    const cohortId = selected[student.id] ?? student.cohort_id ?? "";
+  const visibleStudents = useMemo(() => {
+    let result = students;
+
+    if (selectedCohortId === "unassigned") {
+      result = result.filter((student) => !student.cohort_id);
+    } else if (selectedCohortId !== "all") {
+      result = result.filter(
+        (student) => student.cohort_id === selectedCohortId
+      );
+    }
+
+    const term = search.trim().toLowerCase();
+
+    if (term) {
+      result = result.filter(
+        (student) =>
+          student.full_name?.toLowerCase().includes(term) ||
+          student.email?.toLowerCase().includes(term)
+      );
+    }
+
+    return result;
+  }, [students, selectedCohortId, search]);
+
+  const assignStudent = async (student: Student) => {
+    const cohortId = selectedAssignments[student.id];
 
     if (!cohortId) {
-      setMessage("Please select a cohort for " + student.full_name + ".");
+      setError("Please select a cohort first.");
       return;
     }
 
     const cohort = cohorts.find((item) => item.id === cohortId);
 
     if (!cohort) {
-      setMessage("The selected cohort could not be found.");
+      setError("The selected cohort could not be found.");
       return;
     }
 
-    setSaving(student.id);
+    if (
+      student.course_id &&
+      cohort.course_id &&
+      student.course_id !== cohort.course_id
+    ) {
+      setError("This student cannot be assigned to a different course's cohort.");
+      return;
+    }
+
+    const currentCount = getStudentCount(cohort.id);
+
+    if (
+      cohort.capacity !== null &&
+      cohort.capacity !== undefined &&
+      currentCount >= cohort.capacity &&
+      student.cohort_id !== cohort.id
+    ) {
+      setError(`${cohort.name} has reached its capacity.`);
+      return;
+    }
+
+    setSavingStudentId(student.id);
+    setError("");
     setMessage("");
 
-    const { error } = await supabase
+    const { error: updateError } = await supabase
       .from("students")
       .update({
         cohort_id: cohort.id,
@@ -116,9 +174,9 @@ export default function CohortAssignmentsPage() {
       })
       .eq("id", student.id);
 
-    if (error) {
-      setMessage("Assignment failed: " + error.message);
-      setSaving(null);
+    if (updateError) {
+      setError(`Assignment failed: ${updateError.message}`);
+      setSavingStudentId(null);
       return;
     }
 
@@ -130,208 +188,403 @@ export default function CohortAssignmentsPage() {
       )
     );
 
-    setSelected((previous) => ({
+    setSelectedAssignments((previous) => ({
       ...previous,
       [student.id]: cohort.id,
     }));
 
-    setMessage(student.full_name + " has been assigned to " + cohort.name + ".");
-    setSaving(null);
-  }
+    setMessage(`${student.full_name} has been assigned to ${cohort.name}.`);
+    setSavingStudentId(null);
+  };
 
-  const filteredStudents = students.filter((student) => {
-    const term = search.toLowerCase();
+  const formatDate = (date?: string | null) => {
+    if (!date) return "Not set";
 
-    return (
-      (student.full_name || "").toLowerCase().includes(term) ||
-      (student.email || "").toLowerCase().includes(term) ||
-      (student.cohort || "").toLowerCase().includes(term)
-    );
-  });
+    return new Date(date).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  };
 
-  const assignedCount = students.filter((student) => student.cohort_id).length;
-  const unassignedCount = students.length - assignedCount;
+  const statusStyle = (status?: string | null) => {
+    const value = status?.toLowerCase();
+
+    if (value === "active") {
+      return "bg-green-100 text-green-700";
+    }
+
+    if (value === "upcoming") {
+      return "bg-blue-100 text-blue-700";
+    }
+
+    return "bg-gray-100 text-gray-600";
+  };
 
   return (
-    <main className="min-h-screen bg-[#F7FAFC] p-4 sm:p-6 lg:p-8 text-gray-900">
-      <div className="mx-auto max-w-7xl">
-        <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+    <div className="min-h-screen bg-[#F7FAFC] p-4 md:p-7">
+      <div className="mx-auto max-w-7xl space-y-7">
+
+        {/* Header */}
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div>
-            <p className="mb-2 text-sm font-semibold text-[#12B6AE]">
-              MEDCRAFT ADMINISTRATION
+            <p className="text-sm font-semibold text-[#12B6AE]">
+              STUDENT MANAGEMENT
             </p>
-            <h1 className="text-2xl font-bold text-[#082C8B] sm:text-3xl">
-              Student Cohort Assignments
+            <h1 className="mt-1 text-2xl font-bold text-[#082C8B] md:text-3xl">
+              Cohort Assignments
             </h1>
-            <p className="mt-2 text-sm text-gray-600">
-              Assign registered students to their appropriate training cohorts.
+            <p className="mt-2 text-sm text-gray-500">
+              Manage student placements, view cohort members and transfer
+              students between cohorts.
             </p>
           </div>
 
           <button
             onClick={loadData}
-            className="rounded-lg border border-gray-300 bg-white px-5 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+            disabled={loading}
+            className="rounded-lg border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-[#082C8B] shadow-sm hover:bg-gray-50 disabled:opacity-50"
           >
-            Refresh Data
+            {loading ? "Refreshing..." : "Refresh Data"}
           </button>
         </div>
 
-        <div className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-            <p className="text-sm text-gray-500">Total Students</p>
-            <p className="mt-2 text-3xl font-bold text-[#082C8B]">
-              {students.length}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-            <p className="text-sm text-gray-500">Assigned Students</p>
-            <p className="mt-2 text-3xl font-bold text-green-600">
-              {assignedCount}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-            <p className="text-sm text-gray-500">Not Yet Assigned</p>
-            <p className="mt-2 text-3xl font-bold text-orange-500">
-              {unassignedCount}
-            </p>
-          </div>
-        </div>
-
-        {message && (
-          <div className="mb-5 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
-            {message}
+        {/* Notifications */}
+        {error && (
+          <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            {error}
+            <button
+              onClick={() => setError("")}
+              className="ml-3 font-bold"
+            >
+              Dismiss
+            </button>
           </div>
         )}
 
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-          <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h2 className="text-lg font-bold text-[#082C8B]">
-              Registered Students
-            </h2>
+        {message && (
+          <div className="rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+            {message}
+            <button
+              onClick={() => setMessage("")}
+              className="ml-3 font-bold"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search name, email or cohort..."
-              className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm text-black placeholder:text-gray-500 outline-none focus:border-[#12B6AE] focus:ring-2 focus:ring-[#12B6AE]/20 sm:max-w-sm"
-            />
+        {/* Statistics */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            {
+              label: "Total Students",
+              value: students.length,
+              color: "text-[#082C8B]",
+            },
+            {
+              label: "Assigned Students",
+              value: assignedStudents.length,
+              color: "text-green-600",
+            },
+            {
+              label: "Unassigned Students",
+              value: unassignedStudents.length,
+              color: "text-orange-600",
+            },
+            {
+              label: "Total Cohorts",
+              value: cohorts.length,
+              color: "text-[#12B6AE]",
+            },
+          ].map((item) => (
+            <div
+              key={item.label}
+              className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm"
+            >
+              <p className="text-sm text-gray-500">{item.label}</p>
+              <p className={`mt-2 text-3xl font-bold ${item.color}`}>
+                {item.value}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        {/* Cohort Overview */}
+        <section>
+          <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="text-lg font-bold text-[#082C8B]">
+                Cohort Overview
+              </h2>
+              <p className="text-sm text-gray-500">
+                Select a cohort to view its assigned students.
+              </p>
+            </div>
+            <button
+              onClick={() => setSelectedCohortId("all")}
+              className={`text-sm font-semibold ${
+                selectedCohortId === "all"
+                  ? "text-[#12B6AE]"
+                  : "text-[#082C8B]"
+              }`}
+            >
+              View all students
+            </button>
           </div>
 
           {loading ? (
-            <div className="py-12 text-center text-gray-500">
-              Loading students and cohorts...
+            <div className="rounded-xl bg-white p-8 text-center text-gray-500">
+              Loading cohorts...
             </div>
-          ) : filteredStudents.length === 0 ? (
-            <div className="py-12 text-center text-gray-500">
-              No students found.
+          ) : cohorts.length === 0 ? (
+            <div className="rounded-xl bg-white p-8 text-center text-gray-500">
+              No cohorts have been created yet.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[850px] border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-gray-200 bg-gray-50 text-gray-600">
-                    <th className="px-4 py-4 font-semibold">Student</th>
-                    <th className="px-4 py-4 font-semibold">Current Cohort</th>
-                    <th className="px-4 py-4 font-semibold">Assign Cohort</th>
-                    <th className="px-4 py-4 font-semibold">Assignment</th>
-                    <th className="px-4 py-4 font-semibold">Action</th>
-                  </tr>
-                </thead>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {cohorts.map((cohort) => {
+                const count = getStudentCount(cohort.id);
+                const capacity = cohort.capacity;
+                const isSelected = selectedCohortId === cohort.id;
+                const percentage =
+                  capacity && capacity > 0
+                    ? Math.min((count / capacity) * 100, 100)
+                    : 0;
 
-                <tbody>
-                  {filteredStudents.map((student) => {
-                    const options = availableCohorts(student);
-                    const selectedCohort =
-                      selected[student.id] ?? student.cohort_id ?? "";
-
-                    return (
-                      <tr
-                        key={student.id}
-                        className="border-b border-gray-100 hover:bg-gray-50"
+                return (
+                  <button
+                    key={cohort.id}
+                    onClick={() => setSelectedCohortId(cohort.id)}
+                    className={`rounded-xl border bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+                      isSelected
+                        ? "border-[#12B6AE] ring-2 ring-[#12B6AE]/20"
+                        : "border-gray-100"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="font-bold text-[#082C8B]">
+                          {cohort.name}
+                        </h3>
+                        <p className="mt-1 text-xs text-gray-500">
+                          Starts: {formatDate(cohort.start_date)}
+                        </p>
+                      </div>
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-semibold ${statusStyle(
+                          cohort.status
+                        )}`}
                       >
-                        <td className="px-4 py-4">
-                          <p className="font-semibold text-gray-900">
-                            {student.full_name}
-                          </p>
-                          <p className="mt-1 text-xs text-gray-500">
-                            {student.email}
-                          </p>
-                        </td>
+                        {cohort.status}
+                      </span>
+                    </div>
 
-                        <td className="px-4 py-4 text-gray-700">
-                          {student.cohort || "Not assigned"}
-                        </td>
+                    <div className="mt-5 flex items-end justify-between">
+                      <div>
+                        <p className="text-3xl font-bold text-[#082C8B]">
+                          {count}
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          Assigned students
+                        </p>
+                      </div>
+                      <p className="text-sm font-semibold text-[#12B6AE]">
+                        {capacity ? `${count}/${capacity}` : "No limit"}
+                      </p>
+                    </div>
 
-                        <td className="px-4 py-4">
-                          <select
-                            value={selectedCohort}
-                            onChange={(event) =>
-                              setSelected((previous) => ({
-                                ...previous,
-                                [student.id]: event.target.value,
-                              }))
-                            }
-                            className="w-full min-w-[190px] rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-black outline-none focus:border-[#12B6AE]"
-                          >
-                            <option value="">Select a cohort</option>
-                            {options.map((cohort) => (
-                              <option key={cohort.id} value={cohort.id}>
-                                {cohort.name}
-                              </option>
-                            ))}
-                          </select>
-                          {options.length === 0 && (
-                            <p className="mt-1 text-xs text-orange-600">
-                              No matching active or upcoming cohort
-                            </p>
-                          )}
-                        </td>
+                    {capacity && (
+                      <div className="mt-3 h-2 overflow-hidden rounded-full bg-gray-100">
+                        <div
+                          className="h-full rounded-full bg-[#12B6AE] transition-all"
+                          style={{ width: `${percentage}%` }}
+                        />
+                      </div>
+                    )}
 
-                        <td className="px-4 py-4">
-                          {student.cohort_id ? (
-                            <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-700">
-                              Assigned
-                            </span>
-                          ) : (
-                            <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-semibold text-orange-700">
-                              Pending
-                            </span>
-                          )}
-                        </td>
-
-                        <td className="px-4 py-4">
-                          <button
-                            onClick={() => assignStudent(student)}
-                            disabled={
-                              !selectedCohort ||
-                              saving === student.id ||
-                              selectedCohort === student.cohort_id
-                            }
-                            className="rounded-lg bg-[#082C8B] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#061f65] disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            {saving === student.id
-                              ? "Saving..."
-                              : student.cohort_id
-                                ? "Update"
-                                : "Assign"}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                    <p className="mt-4 text-xs font-semibold text-[#12B6AE]">
+                      View cohort students →
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           )}
-        </div>
+        </section>
 
-        <p className="mt-5 text-xs text-gray-500">
-          Student cohort assignments are saved directly to the Supabase students table.
-        </p>
+        {/* Student Directory */}
+        <section className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
+          <div className="border-b border-gray-100 p-5">
+            <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+              <div>
+                <h2 className="text-lg font-bold text-[#082C8B]">
+                  {selectedCohort
+                    ? selectedCohort.name
+                    : selectedCohortId === "unassigned"
+                    ? "Unassigned Students"
+                    : "Student Directory"}
+                </h2>
+                <p className="mt-1 text-sm text-gray-500">
+                  {selectedCohort
+                    ? "Students currently assigned to this cohort."
+                    : "Search students and manage their cohort assignments."}
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <select
+                  value={selectedCohortId}
+                  onChange={(event) =>
+                    setSelectedCohortId(event.target.value)
+                  }
+                  className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-[#12B6AE]"
+                >
+                  <option value="all">All students</option>
+                  <option value="unassigned">Unassigned students</option>
+                  {cohorts.map((cohort) => (
+                    <option key={cohort.id} value={cohort.id}>
+                      {cohort.name}
+                    </option>
+                  ))}
+                </select>
+
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search name or email..."
+                  className="min-w-0 rounded-lg border border-gray-200 px-4 py-2 text-sm outline-none focus:border-[#12B6AE] sm:w-64"
+                />
+              </div>
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="p-10 text-center text-gray-500">
+              Loading students...
+            </div>
+          ) : visibleStudents.length === 0 ? (
+            <div className="p-10 text-center">
+              <p className="font-semibold text-gray-700">
+                No students found.
+              </p>
+              <p className="mt-1 text-sm text-gray-500">
+                Try changing your search or selecting another cohort.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[850px] text-left text-sm">
+                  <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+                    <tr>
+                      <th className="px-5 py-4">Student</th>
+                      <th className="px-5 py-4">Current Cohort</th>
+                      <th className="px-5 py-4">Enrollment</th>
+                      <th className="px-5 py-4">Assign / Transfer</th>
+                      <th className="px-5 py-4">Action</th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-gray-100">
+                    {visibleStudents.map((student) => {
+                      const currentCohort = cohorts.find(
+                        (cohort) => cohort.id === student.cohort_id
+                      );
+
+                      const assignmentValue =
+                        selectedAssignments[student.id] ??
+                        student.cohort_id ??
+                        "";
+
+                      const options = availableCohorts(student);
+
+                      return (
+                        <tr key={student.id} className="hover:bg-gray-50">
+                          <td className="px-5 py-4">
+                            <p className="font-semibold text-gray-800">
+                              {student.full_name}
+                            </p>
+                            <p className="mt-1 text-xs text-gray-500">
+                              {student.email}
+                            </p>
+                          </td>
+
+                          <td className="px-5 py-4">
+                            {currentCohort ? (
+                              <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#082C8B]">
+                                {currentCohort.name}
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-700">
+                                Not assigned
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="px-5 py-4 text-gray-600">
+                            {student.enrollment_status || "Not specified"}
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <select
+                              value={assignmentValue}
+                              onChange={(event) =>
+                                setSelectedAssignments((previous) => ({
+                                  ...previous,
+                                  [student.id]: event.target.value,
+                                }))
+                              }
+                              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-[#12B6AE]"
+                            >
+                              <option value="">Select cohort</option>
+                              {options.map((cohort) => (
+                                <option key={cohort.id} value={cohort.id}>
+                                  {cohort.name}
+                                  {cohort.capacity &&
+                                  getStudentCount(cohort.id) >=
+                                    cohort.capacity &&
+                                  student.cohort_id !== cohort.id
+                                    ? " (Full)"
+                                    : ""}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <button
+                              onClick={() => assignStudent(student)}
+                              disabled={
+                                !assignmentValue ||
+                                assignmentValue === student.cohort_id ||
+                                savingStudentId === student.id
+                              }
+                              className="rounded-lg bg-[#082C8B] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#123D70] disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              {savingStudentId === student.id
+                                ? "Saving..."
+                                : student.cohort_id
+                                ? "Transfer"
+                                : "Assign"}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="border-t border-gray-100 px-5 py-4 text-xs text-gray-500">
+                Showing {visibleStudents.length} of {students.length} students.
+                Assignments are saved to the Supabase students table.
+              </div>
+            </>
+          )}
+        </section>
       </div>
-    </main>
+    </div>
   );
 }

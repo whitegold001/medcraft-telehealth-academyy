@@ -1,24 +1,24 @@
 
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-
 import {
   ArrowLeft,
   Award,
-  Download,
-  RefreshCw,
-  ShieldCheck,
-  ExternalLink,
   AlertCircle,
   CheckCircle2,
-  Copy,
   Share2,
+  ShieldCheck,
+  RefreshCw,
+  Download,
+  ExternalLink,
+  Copy,
 } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/client";
+
+
 
 type Certificate = {
   id: string;
@@ -27,7 +27,7 @@ type Certificate = {
   programme_name: string;
   cohort_name: string | null;
   certificate_id: string;
-  verification_token: string;
+  verification_token: string | null;
   issue_date: string | null;
   exam_score: number | null;
   pass_mark: number | null;
@@ -36,22 +36,16 @@ type Certificate = {
 };
 
 export default function StudentCertificatesPage() {
-  const supabase = useMemo(() => createClient(), []);
-  const router = useRouter();
+  const supabase = createClient();
 
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [loading, setLoading] = useState(true);
-  const [downloading, setDownloading] = useState<string | null>(null);
-  const [sharing, setSharing] = useState<string | null>(null);
-  const [copied, setCopied] = useState<string | null>(null);
-
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [shareMessage, setShareMessage] = useState("");
-
-  // ---------------------------------------------
-  // LOAD CERTIFICATES
-  // ---------------------------------------------
+  const [downloading, setDownloading] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
 
   const loadCertificates = useCallback(async () => {
     setLoading(true);
@@ -64,7 +58,7 @@ export default function StudentCertificatesPage() {
       } = await supabase.auth.getUser();
 
       if (authError || !user) {
-        router.replace("/student/login");
+        window.location.replace("/student/login");
         return;
       }
 
@@ -76,14 +70,11 @@ export default function StudentCertificatesPage() {
         .eq("student_id", user.id)
         .order("created_at", { ascending: false });
 
-      if (certificateError) {
-        throw certificateError;
-      }
+      if (certificateError) throw certificateError;
 
       setCertificates((data || []) as Certificate[]);
     } catch (err) {
       console.error("Certificate loading error:", err);
-
       setError(
         err instanceof Error
           ? err.message
@@ -92,94 +83,59 @@ export default function StudentCertificatesPage() {
     } finally {
       setLoading(false);
     }
-  }, [supabase, router]);
+  }, [supabase]);
 
   useEffect(() => {
     void loadCertificates();
   }, [loadCertificates]);
 
-  // ---------------------------------------------
-  // PUBLIC VERIFICATION LINK
-  // ---------------------------------------------
-
   function getVerificationUrl(certificate: Certificate) {
     return (
       `${window.location.origin}/verify-certificate/` +
-      encodeURIComponent(certificate.verification_token)
+      encodeURIComponent(certificate.verification_token || "")
     );
   }
 
-  // ---------------------------------------------
-  // COPY VERIFICATION LINK
-  // ---------------------------------------------
-
-  async function copyVerificationLink(
-    certificate: Certificate
-  ) {
+  async function copyVerificationLink(certificate: Certificate) {
     setCopied(null);
     setShareMessage("");
     setError("");
 
     try {
-      const url = getVerificationUrl(certificate);
-
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(
+        getVerificationUrl(certificate)
+      );
 
       setCopied(certificate.id);
-
-      setShareMessage(
-        "Your public certificate verification link has been copied. You can share it with employers and recruiters."
-      );
+      setShareMessage("Your public certificate verification link has been copied.");
 
       window.setTimeout(() => {
         setCopied((current) =>
           current === certificate.id ? null : current
         );
       }, 3000);
-
     } catch (err) {
       console.error("Copy link error:", err);
-
-      setError(
-        "Unable to copy the verification link. Please try again."
-      );
+      setError("Unable to copy the verification link.");
     }
   }
 
-  // ---------------------------------------------
-  // SHARE ON LINKEDIN
-  // ---------------------------------------------
-
   function shareOnLinkedIn(certificate: Certificate) {
-    setError("");
-    setShareMessage("");
-
     if (certificate.status?.toLowerCase() !== "issued") {
       setError("Only issued certificates can be shared.");
       return;
     }
 
-    const verificationUrl = getVerificationUrl(certificate);
-
-    const linkedInUrl =
+    const url =
       "https://www.linkedin.com/sharing/share-offsite/?url=" +
-      encodeURIComponent(verificationUrl);
+      encodeURIComponent(getVerificationUrl(certificate));
 
-    // Open LinkedIn directly from the user click.
-    window.open(
-      linkedInUrl,
-      "_blank",
-      "noopener,noreferrer"
-    );
+    window.open(url, "_blank", "noopener,noreferrer");
 
     setShareMessage(
       "LinkedIn sharing opened. Add your achievement message before publishing."
     );
   }
-
-  // ---------------------------------------------
-  // SHARE USING DEVICE SHARE MENU
-  // ---------------------------------------------
 
   async function shareCertificate(certificate: Certificate) {
     setSharing(certificate.id);
@@ -188,14 +144,12 @@ export default function StudentCertificatesPage() {
 
     const verificationUrl = getVerificationUrl(certificate);
 
-    const title =
-      `Verified ${certificate.programme_name} Certificate`;
+    const title = `Verified ${certificate.programme_name} Certificate`;
 
     const text =
       `I'm pleased to share my certificate from MedCraft Telehealth Academy. ` +
       `Programme: ${certificate.programme_name}. ` +
-      `Certificate Reference: ${certificate.certificate_id}. ` +
-      `Verify my credential using this official link:`;
+      `Certificate Reference: ${certificate.certificate_id}.`;
 
     try {
       if (navigator.share) {
@@ -205,36 +159,23 @@ export default function StudentCertificatesPage() {
           url: verificationUrl,
         });
 
-        setShareMessage(
-          "Your certificate sharing window was opened successfully."
-        );
+        setShareMessage("Certificate sharing completed.");
       } else {
         await navigator.clipboard.writeText(
-          `${text} ${verificationUrl}`
+          `${text} Verify my credential: ${verificationUrl}`
         );
 
-        setShareMessage(
-          "Your certificate sharing message and verification link have been copied."
-        );
+        setShareMessage("Your sharing message and verification link have been copied.");
       }
     } catch (err) {
-      const shareError = err as Error;
-
-      if (shareError.name !== "AbortError") {
+      if ((err as Error).name !== "AbortError") {
         console.error("Certificate sharing error:", err);
-
-        setError(
-          "Unable to open the sharing menu. Try copying the verification link instead."
-        );
+        setError("Unable to open the sharing menu.");
       }
     } finally {
       setSharing(null);
     }
   }
-
-  // ---------------------------------------------
-  // DOWNLOAD OFFICIAL CERTIFICATE
-  // ---------------------------------------------
 
   async function downloadCertificate(certificate: Certificate) {
     setDownloading(certificate.id);
@@ -243,14 +184,12 @@ export default function StudentCertificatesPage() {
 
     try {
       if (certificate.status?.toLowerCase() !== "issued") {
-        throw new Error(
-          "This certificate is not currently available for download."
-        );
+        throw new Error("This certificate is not available for download.");
       }
 
-      // Regenerate if PDF storage path is missing.
+      let currentCertificateUrl = certificate.certificate_url;
 
-      if (!certificate.certificate_url?.trim()) {
+      if (!currentCertificateUrl?.trim()) {
         const repairResponse = await fetch(
           "/api/certificates/repair",
           {
@@ -268,21 +207,22 @@ export default function StudentCertificatesPage() {
 
         const repairResult = await repairResponse.json();
 
-        if (!repairResponse.ok || !repairResult.success) {
+        if (
+          !repairResponse.ok ||
+          !repairResult.success
+        ) {
           throw new Error(
             repairResult.error ||
               "Unable to generate your certificate PDF."
           );
         }
 
-        const newPath =
+        currentCertificateUrl =
           repairResult.certificate?.certificate_url ||
           repairResult.certificate_url;
 
-        if (!newPath) {
-          throw new Error(
-            "The generated certificate path was not returned."
-          );
+        if (!currentCertificateUrl) {
+          throw new Error("Generated certificate path was not returned.");
         }
 
         setCertificates((previous) =>
@@ -290,14 +230,12 @@ export default function StudentCertificatesPage() {
             item.id === certificate.id
               ? {
                   ...item,
-                  certificate_url: newPath,
+                  certificate_url: currentCertificateUrl,
                 }
               : item
           )
         );
       }
-
-      // Generate secure download URL.
 
       const response = await fetch(
         `/api/certificates/download?id=${encodeURIComponent(
@@ -318,8 +256,7 @@ export default function StudentCertificatesPage() {
         !result.downloadUrl
       ) {
         throw new Error(
-          result.error ||
-            "Unable to retrieve certificate PDF."
+          result.error || "Unable to retrieve certificate PDF."
         );
       }
 
@@ -328,7 +265,6 @@ export default function StudentCertificatesPage() {
       setSuccess(
         `Certificate ${certificate.certificate_id} is ready for download.`
       );
-
     } catch (err) {
       console.error("Certificate download error:", err);
 
@@ -342,16 +278,10 @@ export default function StudentCertificatesPage() {
     }
   }
 
-  // ---------------------------------------------
-  // FORMAT DATE
-  // ---------------------------------------------
-
   function formatDate(date: string | null) {
     if (!date) return "Not specified";
 
-    const parsedDate = new Date(
-      `${date.slice(0, 10)}T00:00:00`
-    );
+    const parsedDate = new Date(`${date.slice(0, 10)}T00:00:00`);
 
     if (Number.isNaN(parsedDate.getTime())) {
       return "Not specified";
@@ -364,16 +294,9 @@ export default function StudentCertificatesPage() {
     });
   }
 
-  // ---------------------------------------------
-  // PAGE DESIGN
-  // ---------------------------------------------
-
   return (
     <main className="min-h-screen bg-[#F7FAFC] p-4 text-gray-900 sm:p-8">
-
       <div className="mx-auto max-w-6xl">
-
-        {/* BACK TO DASHBOARD */}
 
         <Link
           href="/student/dashboard"
@@ -383,14 +306,8 @@ export default function StudentCertificatesPage() {
           Student Dashboard
         </Link>
 
-        {/* HEADER */}
-
         <header className="mb-8 rounded-2xl bg-[#082C8B] p-7 text-white shadow-sm">
-
-          <Award
-            className="mb-4 text-[#12B6AE]"
-            size={40}
-          />
+          <Award className="mb-4 text-[#12B6AE]" size={40} />
 
           <h1 className="text-3xl font-extrabold">
             My Certificates
@@ -401,52 +318,40 @@ export default function StudentCertificatesPage() {
             Telehealth Academy credentials with employers,
             recruiters and professional networks.
           </p>
-
         </header>
-
-        {/* SUCCESS MESSAGE */}
 
         {success && (
           <div className="mb-5 flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
-            <CheckCircle2 size={19} className="shrink-0" />
+            <CheckCircle2 size={19} />
             <p>{success}</p>
           </div>
         )}
 
-        {/* SHARE MESSAGE */}
-
         {shareMessage && (
           <div className="mb-5 flex items-start gap-3 rounded-xl border border-teal-200 bg-teal-50 p-4 text-sm text-teal-800">
-            <Share2 size={19} className="shrink-0" />
+            <Share2 size={19} />
             <p>{shareMessage}</p>
           </div>
         )}
 
-        {/* ERROR MESSAGE */}
-
         {error && (
           <div className="mb-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            <AlertCircle size={19} className="shrink-0" />
+            <AlertCircle size={19} />
             <p>{error}</p>
           </div>
         )}
 
-        {/* SECTION HEADER */}
-
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-
           <div>
             <h2 className="text-xl font-bold text-[#082C8B]">
               Certificate Records
             </h2>
-
             <p className="mt-1 text-sm text-gray-500">
               Your officially issued academic credentials.
             </p>
           </div>
 
           <div className="flex flex-wrap gap-3">
-
             <Link
               href="/verify-certificate"
               className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-bold text-[#082C8B]"
@@ -467,82 +372,51 @@ export default function StudentCertificatesPage() {
               />
               Refresh
             </button>
-
           </div>
-
         </div>
-
-        {/* LOADING */}
 
         {loading ? (
           <div className="rounded-2xl border bg-white p-12 text-center">
-
             <RefreshCw
               className="mx-auto mb-4 animate-spin text-[#12B6AE]"
               size={32}
             />
-
             <p className="font-medium text-gray-600">
               Loading your certificates...
             </p>
-
           </div>
         ) : certificates.length === 0 ? (
-
-          /* EMPTY STATE */
-
           <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-12 text-center">
-
             <Award
               className="mx-auto mb-4 text-gray-400"
               size={48}
             />
-
             <h3 className="text-lg font-bold text-gray-800">
               No certificates available yet
             </h3>
-
             <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-gray-500">
               Your official certificates will appear here after
               MedCraft Telehealth Academy has issued them.
             </p>
-
           </div>
-
         ) : (
-
-          /* CERTIFICATE CARDS */
-
           <div className="grid gap-5 md:grid-cols-2">
-
             {certificates.map((certificate) => {
               const issued =
                 certificate.status?.toLowerCase() === "issued";
 
-              const isDownloading =
-                downloading === certificate.id;
-
-              const isSharing =
-                sharing === certificate.id;
-
-              const isCopied =
-                copied === certificate.id;
+              const isDownloading = downloading === certificate.id;
+              const isSharing = sharing === certificate.id;
+              const isCopied = copied === certificate.id;
 
               return (
                 <article
                   key={certificate.id}
                   className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm transition hover:shadow-md"
                 >
-
-                  {/* CARD HEADER */}
-
                   <div className="mb-5 flex items-center justify-between">
-
                     <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50">
-                      <Award
-                        className="text-[#12B6AE]"
-                        size={30}
-                      />
+                      <Award className="text-[#12B6AE]" size={30} />
                     </div>
 
                     <span
@@ -554,10 +428,7 @@ export default function StudentCertificatesPage() {
                     >
                       {(certificate.status || "unknown").toUpperCase()}
                     </span>
-
                   </div>
-
-                  {/* PROGRAMME */}
 
                   <h3 className="text-lg font-extrabold text-[#082C8B]">
                     {certificate.programme_name}
@@ -567,36 +438,24 @@ export default function StudentCertificatesPage() {
                     {certificate.student_name}
                   </p>
 
-                  {/* DETAILS */}
-
                   <div className="mt-5 space-y-3 border-t border-gray-100 pt-4 text-sm">
-
                     <div className="flex justify-between gap-3">
-                      <span className="text-gray-500">
-                        Certificate ID
-                      </span>
-
-                      <span className="break-all text-right font-semibold text-gray-900">
+                      <span className="text-gray-500">Certificate ID</span>
+                      <span className="break-all text-right font-semibold">
                         {certificate.certificate_id}
                       </span>
                     </div>
 
                     <div className="flex justify-between gap-3">
-                      <span className="text-gray-500">
-                        Cohort
-                      </span>
-
-                      <span className="text-right font-medium text-gray-900">
+                      <span className="text-gray-500">Cohort</span>
+                      <span className="text-right font-medium">
                         {certificate.cohort_name || "Not specified"}
                       </span>
                     </div>
 
                     <div className="flex justify-between gap-3">
-                      <span className="text-gray-500">
-                        Issue Date
-                      </span>
-
-                      <span className="text-right font-medium text-gray-900">
+                      <span className="text-gray-500">Issue Date</span>
+                      <span className="text-right font-medium">
                         {formatDate(certificate.issue_date)}
                       </span>
                     </div>
@@ -605,34 +464,24 @@ export default function StudentCertificatesPage() {
                       <span className="text-gray-500">
                         Examination Score
                       </span>
-
-                      <span className="font-semibold text-gray-900">
+                      <span className="font-semibold">
                         {certificate.exam_score ?? "N/A"}
                         {certificate.exam_score !== null ? "%" : ""}
                       </span>
                     </div>
-
                   </div>
 
-                  {/* DOWNLOAD */}
-
-                  <div className="mt-6">
-
-                    {issued && (
+                  {issued && (
+                    <div className="mt-6">
                       <button
                         type="button"
-                        onClick={() =>
-                          void downloadCertificate(certificate)
-                        }
+                        onClick={() => void downloadCertificate(certificate)}
                         disabled={isDownloading}
                         className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#082C8B] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#12B6AE] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {isDownloading ? (
                           <>
-                            <RefreshCw
-                              size={17}
-                              className="animate-spin"
-                            />
+                            <RefreshCw size={17} className="animate-spin" />
                             Preparing PDF...
                           </>
                         ) : (
@@ -642,54 +491,35 @@ export default function StudentCertificatesPage() {
                           </>
                         )}
                       </button>
-                    )}
-
-                  </div>
-
-                  {/* SHARE YOUR ACHIEVEMENT */}
+                    </div>
+                  )}
 
                   {issued && certificate.verification_token && (
                     <div className="mt-5 border-t border-gray-100 pt-5">
+                      <h4 className="font-bold text-[#082C8B]">
+                        Share Your Achievement
+                      </h4>
 
-                      <div className="mb-3">
-                        <h4 className="font-bold text-[#082C8B]">
-                          Share Your Achievement
-                        </h4>
-
-                        <p className="mt-1 text-xs leading-5 text-gray-500">
-                          Share your verified MedCraft credential
-                          with employers, recruiters and your
-                          professional network.
-                        </p>
-                      </div>
-
-                      {/* LINKEDIN SHARE */}
+                      <p className="mt-1 mb-3 text-xs leading-5 text-gray-500">
+                        Share your verified MedCraft credential with employers and recruiters.
+                      </p>
 
                       <button
                         type="button"
-                        onClick={() =>
-                          shareOnLinkedIn(certificate)
-                        }
+                        onClick={() => shareOnLinkedIn(certificate)}
                         className="mb-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0A66C2] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#084F96]"
                       >
-                        <span className="flex h-5 w-5 items-center justify-center rounded-sm bg-white text-sm font-black leading-none text-[#0A66C2]">
+                        <span className="flex h-5 w-5 items-center justify-center rounded-sm bg-white text-sm font-black text-[#0A66C2]">
                           in
                         </span>
-
                         Share on LinkedIn
-
                         <ExternalLink size={14} />
                       </button>
 
-                      {/* COPY AND SHARE */}
-
                       <div className="grid grid-cols-2 gap-3">
-
                         <button
                           type="button"
-                          onClick={() =>
-                            void copyVerificationLink(certificate)
-                          }
+                          onClick={() => void copyVerificationLink(certificate)}
                           className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-3 py-3 text-xs font-bold text-[#082C8B] transition hover:bg-blue-50"
                         >
                           <Copy size={16} />
@@ -698,64 +528,45 @@ export default function StudentCertificatesPage() {
 
                         <button
                           type="button"
-                          onClick={() =>
-                            void shareCertificate(certificate)
-                          }
+                          onClick={() => void shareCertificate(certificate)}
                           disabled={isSharing}
                           className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-3 py-3 text-xs font-bold text-[#082C8B] transition hover:bg-teal-50 disabled:opacity-50"
                         >
                           {isSharing ? (
-                            <RefreshCw
-                              size={16}
-                              className="animate-spin"
-                            />
+                            <RefreshCw size={16} className="animate-spin" />
                           ) : (
                             <Share2 size={16} />
                           )}
-
                           Share
                         </button>
-
                       </div>
 
                       <p className="mt-3 text-center text-xs text-gray-400">
-                        Anyone with your verification link can
-                        check your certificate's authenticity.
+                        Anyone with your verification link can check your certificate's authenticity.
                       </p>
-
                     </div>
                   )}
-
                 </article>
               );
             })}
-
           </div>
         )}
 
-        {/* FOOTER */}
-
         <footer className="mt-12 border-t border-gray-200 py-7 text-center">
-
           <ShieldCheck
             className="mx-auto mb-2 text-[#12B6AE]"
             size={25}
           />
-
           <p className="text-sm font-semibold text-[#082C8B]">
             MedCraft Telehealth Academy
           </p>
-
           <p className="mt-1 text-xs text-gray-500">
             Bridging Skills to Virtual Healthcare
           </p>
-
           <p className="mt-2 text-xs text-gray-400">
             Student Digital Certification Centre
           </p>
-
         </footer>
-
       </div>
     </main>
   );

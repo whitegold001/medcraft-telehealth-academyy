@@ -15,19 +15,20 @@ import {
 // ZOOM WEBHOOK INTEGRATION
 //
 // meeting.started:
-//   1. Update class to LIVE.
-//   2. Notify eligible cohort students.
+//   1. Verify Zoom signature.
+//   2. Find MedCraft live class.
+//   3. Update class status to LIVE.
+//   4. Notify eligible students.
 //
 // meeting.ended:
-//   1. Update class to COMPLETED.
-//   2. Save class end time.
-//   3. Notify eligible cohort students.
+//   1. Verify Zoom signature.
+//   2. Find MedCraft live class.
+//   3. Update class status to COMPLETED.
+//   4. Save end time.
+//   5. Notify eligible students.
 //
-// Uses the confirmed live_classes and
-// student_notifications database schema.
+// No React hooks belong in this API route.
 // =====================================================
-
-
 
 type ZoomMeetingObject = {
   id?: string | number;
@@ -45,11 +46,18 @@ type ZoomWebhookPayload = {
 
   payload?: {
     account_id?: string;
-
     plainToken?: string;
-
     object?: ZoomMeetingObject;
   };
+};
+
+type LiveClass = {
+  id: string;
+  title: string;
+  cohort_id: string | null;
+  zoom_meeting_id: string | number;
+  status: string;
+  last_zoom_event_ts: number | null;
 };
 
 // =====================================================
@@ -90,11 +98,15 @@ function safeCompare(
   expected: string,
   received: string
 ): boolean {
-  const expectedBuffer = Buffer.from(expected);
-  const receivedBuffer = Buffer.from(received);
+  const expectedBuffer =
+    Buffer.from(expected);
+
+  const receivedBuffer =
+    Buffer.from(received);
 
   if (
-    expectedBuffer.length !== receivedBuffer.length
+    expectedBuffer.length !==
+    receivedBuffer.length
   ) {
     return false;
   }
@@ -107,17 +119,6 @@ function safeCompare(
 
 // =====================================================
 // VERIFY ZOOM WEBHOOK SIGNATURE
-//
-// Zoom header:
-// x-zm-request-timestamp
-//
-// Zoom signature:
-// x-zm-signature
-//
-// Signature format:
-// v0=HMAC_SHA256(
-//   v0:timestamp:raw_request_body
-// )
 // =====================================================
 
 function verifyZoomSignature(
@@ -126,18 +127,26 @@ function verifyZoomSignature(
   receivedSignature: string,
   secret: string
 ): boolean {
-  const requestTimestamp = Number(timestamp);
-
-  if (!Number.isFinite(requestTimestamp)) {
+  if (!timestamp || !receivedSignature) {
     return false;
   }
 
-  // Zoom request header timestamp uses seconds.
-  // Reject requests older than five minutes.
+  const requestTimestamp =
+    Number(timestamp);
 
-  const currentTimestamp = Math.floor(
-    Date.now() / 1000
-  );
+  if (
+    !Number.isSafeInteger(requestTimestamp) ||
+    requestTimestamp <= 0
+  ) {
+    return false;
+  }
+
+  // Zoom header timestamp is in seconds.
+
+  const currentTimestamp =
+    Math.floor(Date.now() / 1000);
+
+  // Reject requests older than five minutes.
 
   if (
     Math.abs(
@@ -164,21 +173,16 @@ function verifyZoomSignature(
 
 // =====================================================
 // ZOOM ENDPOINT URL VALIDATION
-//
-// Zoom sends endpoint.url_validation when
-// creating or revalidating a subscription.
 // =====================================================
 
 function handleZoomValidation(
   plainToken: string,
   secret: string
 ) {
-  const encryptedToken = createHmac(
-    "sha256",
-    secret
-  )
-    .update(plainToken)
-    .digest("hex");
+  const encryptedToken =
+    createHmac("sha256", secret)
+      .update(plainToken)
+      .digest("hex");
 
   return NextResponse.json(
     {
@@ -188,7 +192,6 @@ function handleZoomValidation(
     { status: 200 }
   );
 }
-// AUTOMATICALLY SYNC ZOOM MEETING STATUS
 
 // =====================================================
 // NORMALIZE STUDENT STATUS
@@ -199,6 +202,10 @@ function normalize(value: unknown): string {
     .trim()
     .toLowerCase();
 }
+
+// =====================================================
+// CHECK STUDENT ELIGIBILITY
+// =====================================================
 
 function isPaidAndActive(
   paymentStatus: unknown,
@@ -214,11 +221,11 @@ function isPaidAndActive(
 // FIND ELIGIBLE STUDENTS
 //
 // Sources:
-// 1. profiles.cohort_id
-// 2. course_enrollments.cohort_id
+// 1. profiles
+// 2. course_enrollments
 //
-// Only paid and active students are included.
-// Case differences are handled.
+// Only paid and active students qualify.
+// Duplicate student IDs are removed.
 // =====================================================
 
 async function getEligibleStudents(
@@ -254,17 +261,20 @@ async function getEligibleStudents(
     const isStudent =
       normalize(profile.role) === "student";
 
-    const eligible = isPaidAndActive(
-      profile.payment_status,
-      profile.enrollment_status
-    );
+    const eligible =
+      isPaidAndActive(
+        profile.payment_status,
+        profile.enrollment_status
+      );
 
     if (
       isStudent &&
       eligible &&
       profile.id
     ) {
-      studentIds.add(String(profile.id));
+      studentIds.add(
+        String(profile.id)
+      );
     }
   }
 
@@ -291,10 +301,11 @@ async function getEligibleStudents(
   }
 
   for (const enrollment of enrollments || []) {
-    const eligible = isPaidAndActive(
-      enrollment.payment_status,
-      enrollment.enrollment_status
-    );
+    const eligible =
+      isPaidAndActive(
+        enrollment.payment_status,
+        enrollment.enrollment_status
+      );
 
     if (
       eligible &&
@@ -306,22 +317,23 @@ async function getEligibleStudents(
     }
   }
 
-  return [...studentIds];
+  return Array.from(studentIds);
 }
 
 // =====================================================
 // CREATE STUDENT NOTIFICATIONS
 //
 // Uses the existing unique index:
+//
 // student_id + live_class_id + notification_type
 //
-// Duplicate Zoom webhook delivery will not create
-// duplicate notifications.
+// Duplicate webhook deliveries will not create
+// duplicate notification records.
 // =====================================================
 
 async function notifyStudents(
   admin: any,
-  liveClass: any,
+  liveClass: LiveClass,
   eventType:
     | "live_class_started"
     | "live_class_ended"
@@ -336,10 +348,11 @@ async function notifyStudents(
     );
   }
 
-  const students = await getEligibleStudents(
-    admin,
-    cohortId
-  );
+  const students =
+    await getEligibleStudents(
+      admin,
+      cohortId
+    );
 
   console.log(
     `MedCraft eligible students: ${students.length}`
@@ -362,8 +375,8 @@ async function notifyStudents(
     ? `${liveClass.title} is now live. Join your instructor's Zoom class through your student portal.`
     : `${liveClass.title} has ended. Thank you for attending.`;
 
-  const notificationRows = students.map(
-    (studentId) => ({
+  const notificationRows =
+    students.map((studentId) => ({
       student_id: studentId,
 
       live_class_id: liveClass.id,
@@ -377,8 +390,7 @@ async function notifyStudents(
       link: "/student/live-classes",
 
       is_read: false,
-    })
-  );
+    }));
 
   const {
     error: notificationError,
@@ -409,13 +421,16 @@ async function notifyStudents(
 // POST: RECEIVE ZOOM WEBHOOK
 // =====================================================
 
-export async function POST(request: Request) {
+export async function POST(
+  request: Request
+) {
   try {
     // -------------------------------------------------
     // 1. READ RAW REQUEST BODY
     // -------------------------------------------------
 
-    const rawBody = await request.text();
+    const rawBody =
+      await request.text();
 
     if (!rawBody) {
       return NextResponse.json(
@@ -428,7 +443,7 @@ export async function POST(request: Request) {
     }
 
     // -------------------------------------------------
-    // 2. PARSE EVENT
+    // 2. PARSE ZOOM EVENT
     // -------------------------------------------------
 
     let webhook: ZoomWebhookPayload;
@@ -460,17 +475,15 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "Zoom webhook configuration is incomplete.",
+          error:
+            "Zoom webhook configuration is incomplete.",
         },
         { status: 500 }
       );
     }
 
     // -------------------------------------------------
-    // 4. HANDLE ENDPOINT VALIDATION
-    //
-    // This challenge must be handled before normal
-    // webhook signature verification.
+    // 4. HANDLE ZOOM ENDPOINT VALIDATION
     // -------------------------------------------------
 
     if (
@@ -483,7 +496,8 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             success: false,
-            error: "Zoom validation token is missing.",
+            error:
+              "Zoom validation token is missing.",
           },
           { status: 400 }
         );
@@ -509,14 +523,15 @@ export async function POST(request: Request) {
         "x-zm-signature"
       ) || "";
 
-    if (
-      !verifyZoomSignature(
+    const signatureValid =
+      verifyZoomSignature(
         rawBody,
         timestamp,
         signature,
         secret
-      )
-    ) {
+      );
+
+    if (!signatureValid) {
       console.warn(
         "MedCraft rejected an unverified Zoom webhook."
       );
@@ -524,14 +539,15 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "Invalid Zoom webhook signature.",
+          error:
+            "Invalid Zoom webhook signature.",
         },
         { status: 401 }
       );
     }
 
     // -------------------------------------------------
-    // 6. ACCEPT ONLY THE REQUIRED EVENTS
+    // 6. ACCEPT REQUIRED EVENTS ONLY
     // -------------------------------------------------
 
     const eventType = webhook.event;
@@ -542,7 +558,8 @@ export async function POST(request: Request) {
     ) {
       return NextResponse.json({
         success: true,
-        message: "Zoom event received. No action required.",
+        message:
+          "Zoom event received. No action required.",
       });
     }
 
@@ -550,15 +567,15 @@ export async function POST(request: Request) {
     // 7. READ MEETING DATA
     // -------------------------------------------------
 
-    const meeting = webhook.payload?.object;
+    const meeting =
+      webhook.payload?.object;
 
     const meetingId = String(
       meeting?.id || ""
     ).trim();
 
-    const eventTimestamp = Number(
-      webhook.event_ts
-    );
+    const eventTimestamp =
+      Number(webhook.event_ts);
 
     if (!meetingId) {
       return NextResponse.json(
@@ -570,11 +587,15 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!Number.isSafeInteger(eventTimestamp) || eventTimestamp <= 0) {
+    if (
+      !Number.isSafeInteger(eventTimestamp) ||
+      eventTimestamp <= 0
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: "Zoom event timestamp is invalid.",
+          error:
+            "Zoom event timestamp is invalid.",
         },
         { status: 400 }
       );
@@ -592,23 +613,31 @@ export async function POST(request: Request) {
 
     if (
       configuredAccount &&
-      receivedAccount &&
       configuredAccount !== receivedAccount
     ) {
-      return NextResponse.json({
-        success: true,
-        message: "Event belongs to another Zoom account.",
-      });
+      console.warn(
+        "Zoom webhook account mismatch."
+      );
+
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Webhook does not belong to the configured Zoom account.",
+        },
+        { status: 403 }
+      );
     }
 
     // -------------------------------------------------
     // 9. CONNECT TO SUPABASE
     // -------------------------------------------------
 
-    const admin = getAdminClient();
+    const admin =
+      getAdminClient();
 
     // -------------------------------------------------
-    // 10. FIND THE MEDCRAFT CLASS
+    // 10. FIND MEDCRAFT LIVE CLASS
     // -------------------------------------------------
 
     const {
@@ -624,7 +653,10 @@ export async function POST(request: Request) {
         status,
         last_zoom_event_ts
       `)
-      .eq("zoom_meeting_id", meetingId)
+      .eq(
+        "zoom_meeting_id",
+        meetingId
+      )
       .maybeSingle();
 
     if (classError) {
@@ -638,62 +670,70 @@ export async function POST(request: Request) {
         "Zoom meeting is not registered in MedCraft."
       );
 
-      // Acknowledge unrelated meetings so Zoom does
-      // not retry events that MedCraft does not own.
-
       return NextResponse.json({
         success: true,
-        message: "Meeting is not managed by MedCraft.",
+        message:
+          "Meeting is not managed by MedCraft.",
       });
     }
 
     // -------------------------------------------------
-    // 11. PREVENT OUT-OF-ORDER EVENT PROCESSING
+    // 11. PREVENT OUT-OF-ORDER EVENTS
     //
     // Zoom event_ts is milliseconds.
-    // Keep the same unit in last_zoom_event_ts.
+    // last_zoom_event_ts must use the same unit.
     // -------------------------------------------------
 
-    const lastEventTimestamp = Number(
-      liveClass.last_zoom_event_ts || 0
-    );
+    const lastEventTimestamp =
+      Number(
+        liveClass.last_zoom_event_ts || 0
+      );
 
     if (
       eventTimestamp < lastEventTimestamp
     ) {
+      console.log(
+        "Older Zoom event ignored."
+      );
+
       return NextResponse.json({
         success: true,
-        message: "Older Zoom event ignored.",
+        message:
+          "Older Zoom event ignored.",
       });
     }
 
     // -------------------------------------------------
-    // 12. DETERMINE NEW CLASS STATUS
+    // 12. DETERMINE NEW STATUS
     // -------------------------------------------------
 
     const isStarted =
       eventType === "meeting.started";
 
-    const newStatus = isStarted
-      ? "live"
-      : "completed";
+    const newStatus =
+      isStarted
+        ? "live"
+        : "completed";
 
-    const rawEventDate = isStarted
-      ? meeting?.start_time
-      : meeting?.end_time;
+    const rawEventDate =
+      isStarted
+        ? meeting?.start_time
+        : meeting?.end_time;
 
-    const parsedDate = rawEventDate
-      ? new Date(rawEventDate)
-      : new Date();
+    const parsedDate =
+      rawEventDate
+        ? new Date(rawEventDate)
+        : new Date();
 
-    const eventDate = Number.isNaN(
-      parsedDate.getTime()
-    )
-      ? new Date()
-      : parsedDate;
+    const eventDate =
+      Number.isNaN(
+        parsedDate.getTime()
+      )
+        ? new Date()
+        : parsedDate;
 
     // -------------------------------------------------
-    // 13. UPDATE CLASS ONLY FOR A NEWER EVENT
+    // 13. UPDATE MEDCRAFT CLASS
     // -------------------------------------------------
 
     if (
@@ -758,35 +798,38 @@ export async function POST(request: Request) {
 
     // -------------------------------------------------
     // 14. CREATE STUDENT NOTIFICATIONS
-    //
-    // Upsert + existing unique index prevents
-    // duplicate notifications on Zoom retries.
-    //
-    // Equal timestamps are treated as safe retries.
     // -------------------------------------------------
 
     const notificationResult =
       await notifyStudents(
         admin,
-        liveClass,
+        liveClass as LiveClass,
         isStarted
           ? "live_class_started"
           : "live_class_ended"
       );
 
     // -------------------------------------------------
-    // 15. ACKNOWLEDGE SUCCESS
+    // 15. LOG SUCCESS
     // -------------------------------------------------
 
     console.log(
-      "MedCraft Zoom webhook processed.",
+      "MedCraft Zoom webhook processed successfully.",
       {
         eventType,
+
         meetingId,
+
         status: newStatus,
-        notified: notificationResult.notified,
+
+        notified:
+          notificationResult.notified,
       }
     );
+
+    // -------------------------------------------------
+    // 16. RETURN SUCCESS
+    // -------------------------------------------------
 
     return NextResponse.json(
       {

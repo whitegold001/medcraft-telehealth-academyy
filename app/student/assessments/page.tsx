@@ -3,15 +3,15 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
 import {
-  BookOpen,
+  ClipboardList,
   Clock,
-  ArrowLeft,
-  ClipboardCheck,
-  Loader2,
+  Award,
+  RefreshCw,
   AlertCircle,
+  BookOpen,
 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 
 type Assessment = {
   id: string;
@@ -22,141 +22,135 @@ type Assessment = {
   pass_mark: number | null;
   duration_minutes: number | null;
   cohort_id: string | null;
-  status: string | null;
+  created_at: string;
 };
 
 export default function StudentAssessmentsPage() {
-  const supabase = createClient();
-
   const [assessments, setAssessments] = useState<Assessment[]>([]);
   const [loading, setLoading] = useState(true);
-  const [message, setMessage] = useState("");
-  const [studentName, setStudentName] = useState("");
-
-  useEffect(() => {
-    loadAssessments();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const [error, setError] = useState("");
 
   async function loadAssessments() {
     setLoading(true);
-    setMessage("");
+    setError("");
 
     try {
+      const supabase = createClient();
+
       const {
         data: { user },
         error: authError,
       } = await supabase.auth.getUser();
 
       if (authError || !user) {
-        setMessage("Please log in to access your examinations.");
-        return;
+        throw new Error("Please sign in to view your assessments.");
       }
 
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
-        .select("full_name, programme, cohort_id, enrollment_status")
+        .select("id, cohort_id, enrollment_status")
         .eq("id", user.id)
         .single();
 
       if (profileError || !profile) {
-        setMessage("Your student profile could not be found.");
-        return;
+        throw new Error("Student profile could not be found.");
       }
-
-      setStudentName(profile.full_name || "Student");
 
       if (profile.enrollment_status?.toLowerCase() !== "active") {
-        setMessage("Your enrolment is not active. Please contact the academy.");
-        return;
+        throw new Error("Your enrolment is not active.");
       }
 
-      const { data, error } = await supabase
+      let query = supabase
         .from("assessments")
-        .select(
-          "id, title, description, assessment_type, total_marks, pass_mark, duration_minutes, cohort_id, status"
-        )
-        .eq("status", "published")
+        .select(`
+          id,
+          title,
+          description,
+          assessment_type,
+          total_marks,
+          pass_mark,
+          duration_minutes,
+          cohort_id,
+          created_at
+        `)
+        .eq("status", "published");
+
+      if (profile.cohort_id) {
+        query = query.or(
+          `cohort_id.is.null,cohort_id.eq.${profile.cohort_id}`
+        );
+      } else {
+        query = query.is("cohort_id", null);
+      }
+
+      const { data, error: assessmentError } = await query
         .order("created_at", { ascending: false });
 
-      if (error) {
-        setMessage("Unable to load examinations: " + error.message);
-        return;
-      }
+      if (assessmentError) throw assessmentError;
 
-      const eligible = (data || []).filter(
-        (assessment) =>
-          !assessment.cohort_id ||
-          assessment.cohort_id === profile.cohort_id
+      setAssessments(data || []);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load assessments."
       );
-
-      setAssessments(eligible);
-    } catch {
-      setMessage("An unexpected error occurred while loading examinations.");
     } finally {
       setLoading(false);
     }
   }
 
+  useEffect(() => {
+    loadAssessments();
+  }, []);
+
   return (
-    <main className="min-h-screen bg-[#F7FAFC] px-4 py-8 text-gray-900 sm:px-8">
+    <main className="min-h-screen bg-[#F7FAFC] p-4 sm:p-8">
       <div className="mx-auto max-w-6xl">
 
         <Link
           href="/student/dashboard"
-          className="mb-8 inline-flex items-center gap-2 font-semibold text-[#082C8B]"
+          className="mb-6 inline-flex items-center gap-2 font-semibold text-[#082C8B]"
         >
-          <ArrowLeft size={18} />
-          Student Dashboard
+          ← Student Dashboard
         </Link>
 
-        <header className="mb-8 rounded-2xl bg-[#082C8B] p-8 text-white">
-          <p className="text-sm font-semibold uppercase tracking-wider text-teal-200">
-            MedCraft Telehealth Academy
-          </p>
+        <header className="mb-8 rounded-2xl bg-[#082C8B] p-7 text-white">
+          <div className="flex items-center gap-3">
+            <ClipboardList size={30} className="text-[#12B6AE]" />
+            <span className="font-semibold text-teal-200">
+              MEDCRAFT TELEHEALTH ACADEMY
+            </span>
+          </div>
 
-          <h1 className="mt-3 text-3xl font-bold">
-            My Examinations
+          <h1 className="mt-5 text-3xl font-bold">
+            My Assessments
           </h1>
 
           <p className="mt-3 text-blue-100">
-            Welcome, {studentName || "Student"}.
-            Access your available assessments and examinations here.
+            View and complete assessments assigned to your training cohort.
           </p>
         </header>
 
-        {message && (
-          <div className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            <AlertCircle size={20} className="shrink-0" />
-            {message}
+        {error && (
+          <div className="mb-6 flex gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">
+            <AlertCircle size={20} />
+            {error}
           </div>
         )}
 
-        <div className="mb-6 flex items-center justify-between">
-          <h2 className="text-xl font-bold text-[#082C8B]">
-            Available Examinations
-          </h2>
-
-          <button
-            onClick={loadAssessments}
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold"
-          >
-            Refresh
-          </button>
-        </div>
-
         {loading ? (
           <div className="flex justify-center py-16">
-            <Loader2 className="animate-spin text-[#12B6AE]" size={35} />
+            <RefreshCw className="animate-spin text-[#082C8B]" size={32} />
           </div>
-        ) : assessments.length === 0 && !message ? (
-          <div className="rounded-xl border border-gray-200 bg-white p-12 text-center">
-            <BookOpen className="mx-auto mb-4 text-gray-400" size={40} />
-            <h3 className="font-bold text-gray-800">
-              No examinations available
-            </h3>
-            <p className="mt-2 text-sm text-gray-500">
-              Your examinations will appear here when published by the academy.
+        ) : assessments.length === 0 ? (
+          <div className="rounded-2xl border border-gray-200 bg-white p-12 text-center">
+            <ClipboardList className="mx-auto mb-4 text-gray-300" size={48} />
+            <h2 className="text-xl font-bold text-[#082C8B]">
+              No Assessments Available
+            </h2>
+            <p className="mt-2 text-gray-500">
+              Your instructors have not published any assessments for your cohort yet.
             </p>
           </div>
         ) : (
@@ -164,55 +158,69 @@ export default function StudentAssessmentsPage() {
             {assessments.map((assessment) => (
               <article
                 key={assessment.id}
-                className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm"
+                className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
               >
-                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-teal-50 text-[#12B6AE]">
-                  <ClipboardCheck size={26} />
+                <div className="flex items-center gap-3">
+                  <div className="rounded-xl bg-blue-50 p-3 text-[#082C8B]">
+                    <BookOpen size={24} />
+                  </div>
+
+                  <span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-bold capitalize text-teal-800">
+                    {assessment.assessment_type || "Assessment"}
+                  </span>
                 </div>
 
-                <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold capitalize text-[#082C8B]">
-                  {assessment.assessment_type || "Assessment"}
-                </span>
-
-                <h3 className="mt-4 text-xl font-bold text-[#082C8B]">
+                <h2 className="mt-5 text-xl font-bold text-[#082C8B]">
                   {assessment.title}
-                </h3>
+                </h2>
 
-                <p className="mt-3 text-sm leading-6 text-gray-600">
-                  {assessment.description || "Complete this assessment as instructed by your academy."}
+                <p className="mt-2 text-sm leading-6 text-gray-600">
+                  {assessment.description || "Complete this assessment to test your knowledge."}
                 </p>
 
-                <div className="mt-5 grid grid-cols-2 gap-4 border-t border-gray-100 pt-5">
-                  <div>
-                    <p className="text-xs text-gray-500">Total Marks</p>
-                    <p className="mt-1 font-bold">
-                      {assessment.total_marks ?? 0}
-                    </p>
+                <div className="mt-5 grid grid-cols-2 gap-3">
+                  <div className="rounded-xl bg-gray-50 p-3">
+                    <Award size={18} className="text-[#12B6AE]" />
+                    <p className="mt-2 text-xs text-gray-500">Total Marks</p>
+                    <p className="font-bold">{assessment.total_marks ?? 0}</p>
                   </div>
 
-                  <div>
-                    <p className="text-xs text-gray-500">Pass Mark</p>
-                    <p className="mt-1 font-bold">
-                      {assessment.pass_mark ?? 0}
+                  <div className="rounded-xl bg-gray-50 p-3">
+                    <Clock size={18} className="text-[#12B6AE]" />
+                    <p className="mt-2 text-xs text-gray-500">Duration</p>
+                    <p className="font-bold">
+                      {assessment.duration_minutes ?? 0} minutes
                     </p>
-                  </div>
-
-                  <div className="flex items-center gap-2 text-sm text-gray-600">
-                    <Clock size={16} />
-                    {assessment.duration_minutes ?? 30} minutes
                   </div>
                 </div>
 
-                <button
-                  disabled
-                  className="mt-6 w-full cursor-not-allowed rounded-lg bg-gray-200 px-5 py-3 font-bold text-gray-500"
-                >
-                  Examination Interface Coming Next
-                </button>
+                <div className="mt-5">
+                  <p className="mb-3 text-sm text-gray-600">
+                    Pass mark: <strong>{assessment.pass_mark ?? 0}</strong>
+                  </p>
+
+                  <Link
+                    href={`/student/assessments/${assessment.id}`}
+                    className="block rounded-xl bg-[#082C8B] px-5 py-3 text-center font-bold text-white hover:bg-blue-900"
+                  >
+                    View Assessment
+                  </Link>
+                </div>
               </article>
             ))}
           </div>
         )}
+
+        <div className="mt-8 text-right">
+          <button
+            onClick={loadAssessments}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-5 py-3 text-sm font-semibold text-[#082C8B]"
+          >
+            <RefreshCw size={16} />
+            Refresh Assessments
+          </button>
+        </div>
       </div>
     </main>
   );

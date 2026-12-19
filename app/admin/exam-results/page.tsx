@@ -88,62 +88,66 @@ export default function AdminExamResultsPage() {
         .from("exam_results")
         .select("*")
         .order("submitted_at", { ascending: false });
+if (examError) throw examError;
 
-      if (examError) throw examError;
+const typedExamData = (examData || []) as ExamResult[];
 
-      const studentIds = [
-        ...new Set((examData || []).map((item) => item.student_id)),
-      ];
+const studentIds = [
+  ...new Set(typedExamData.map((item) => item.student_id)),
+];
 
-      const cohortIds = [
-        ...new Set(
-          (examData || [])
-            .map((item) => item.cohort_id)
-            .filter((id): id is string => Boolean(id))
-        ),
-      ];
+const cohortIds = [
+  ...new Set(
+    typedExamData
+      .map((item) => item.cohort_id)
+      .filter((id): id is string => Boolean(id))
+  ),
+];
 
-      let students: StudentProfile[] = [];
-      let cohorts: Cohort[] = [];
+let students: StudentProfile[] = [];
+let cohorts: Cohort[] = [];
 
-      if (studentIds.length > 0) {
-        const { data, error } = await supabase
-          .from("profiles")
-          .select("id, full_name, email")
-          .in("id", studentIds);
+if (studentIds.length > 0) {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, full_name, email")
+    .in("id", studentIds);
 
-        if (error) throw error;
-        students = data || [];
-      }
+  if (error) throw error;
 
-      if (cohortIds.length > 0) {
-        const { data, error } = await supabase
-          .from("cohorts")
-          .select("id, name")
-          .in("id", cohortIds);
+  students = (data || []) as StudentProfile[];
+}
 
-        if (error) throw error;
-        cohorts = data || [];
-      }
+if (cohortIds.length > 0) {
+  const { data, error } = await supabase
+    .from("cohorts")
+    .select("id, name")
+    .in("id", cohortIds);
 
-      const mappedResults: ResultRow[] = (examData || []).map((item) => {
-        const student = students.find(
-          (person) => person.id === item.student_id
-        );
+  if (error) throw error;
 
-        const cohort = cohorts.find(
-          (person) => person.id === item.cohort_id
-        );
+  cohorts = (data || []) as Cohort[];
+}
 
-        return {
-          ...item,
-          student_name: student?.full_name || "Unknown Student",
-          student_email: student?.email || "No email",
-          cohort_name: cohort?.name || "Not assigned",
-        };
-      });
+const mappedResults: ResultRow[] = typedExamData.map((item) => {
+  const student = students.find(
+    (person) => person.id === item.student_id
+  );
 
-      setResults(mappedResults);
+  const cohort = cohorts.find(
+    (person) => person.id === item.cohort_id
+  );
+
+  return {
+    ...item,
+    student_name: student?.full_name || "Unknown Student",
+    student_email: student?.email || "No email",
+    cohort_name: cohort?.name || "Not assigned",
+  };
+});
+
+setResults(mappedResults);
+
     } catch (error) {
       console.error("Exam results error:", error);
       setMessage(

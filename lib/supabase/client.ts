@@ -1,22 +1,28 @@
 ﻿
 import { createBrowserClient } from "@supabase/ssr";
 
+let supabaseInstance: ReturnType<typeof createBrowserClient> | null = null;
+
 export function createClient() {
-  const supabaseUrl =
-    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-
-  const supabaseKey =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
-
-  if (!supabaseUrl || !supabaseKey) {
-    throw new Error(
-      "Supabase URL or public key is missing. Check your environment variables."
-    );
+  if (supabaseInstance) {
+    return supabaseInstance;
   }
 
-  return createBrowserClient(
-    supabaseUrl.replace(/\/+$/, ""),
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseKey =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!supabaseUrl || !supabaseKey) {
+    throw new Error("Supabase environment variables are missing.");
+  }
+
+  supabaseInstance = createBrowserClient(
+    supabaseUrl,
     supabaseKey
   );
+
+  return supabaseInstance;
 }
+
+export const supabase = createClient();

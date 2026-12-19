@@ -45,7 +45,7 @@ const adminSections = [
   {
     title: "Class Recordings & PDFs",
     description: "Upload completed Zoom recordings and learning materials for each cohort.",
-    link: "/admin/class-resources",
+   link: "/admin/dashboard/resources",
     icon: "🎬",
   },
   {
@@ -69,7 +69,7 @@ const adminSections = [
   {
     title: "Assessment Management",
     description: "Create assessments, add questions, manage marks and evaluate student performance.",
-    link: "/admin/assessments",
+    link: "/admin/dashboard/assessments/bulk-upload",
     icon: "📝",
   },
   {

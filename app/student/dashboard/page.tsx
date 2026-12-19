@@ -45,6 +45,7 @@ type Profile = {
   full_name: string | null;
   email: string | null;
   programme: string | null;
+  cohort_id?: string | null;
   role: string;
 };
 
@@ -442,253 +443,156 @@ export default function StudentDashboard() {
       }
 
       // -----------------------------------------------
-      // LOAD PAID AND ACTIVE ENROLMENTS
+      // LOAD STUDENT COURSE / COHORT ASSIGNMENT
+      // The schema assigns students through students.course_id / cohort_id
+      // and profiles.cohort_id. course_enrollments is also supported.
       // -----------------------------------------------
+      const db = supabase as any;
+      const [{ data: studentRecord, error: studentRecordError },
+             { data: enrollmentData, error: enrollmentError }] = await Promise.all([
+        db.from("students")
+          .select("id, course_id, cohort_id, cohort, enrollment_status, payment_status")
+          .eq("id", user.id)
+          .maybeSingle(),
+        db.from("course_enrollments")
+          .select("id, course_id, cohort_id, payment_status, enrollment_status")
+          .eq("student_id", user.id)
+          .eq("payment_status", "paid")
+          .eq("enrollment_status", "active"),
+      ]);
 
-      const {
-        data: enrollmentData,
-        error: enrollmentError,
-      } = await supabase
-        .from("course_enrollments")
-        .select("*")
-        .eq("student_id", user.id)
-        .eq("payment_status", "paid")
-        .eq("enrollment_status", "active");
-
+      if (studentRecordError && studentRecordError.code !== "PGRST116") {
+        console.warn("Student assignment lookup:", studentRecordError.message);
+      }
       if (enrollmentError) throw enrollmentError;
 
-      const activeEnrollments =
-        (enrollmentData || []) as Enrollment[];
-
+      const activeEnrollments = (enrollmentData || []) as Enrollment[];
       setEnrollments(activeEnrollments);
 
-      if (activeEnrollments.length === 0) {
+      const courseIds = [...new Set<string>([
+        ...activeEnrollments.map((item) => item.course_id).filter(Boolean),
+        ...(studentRecord?.course_id ? [studentRecord.course_id] : []),
+      ])];
+      const cohortIds = [...new Set<string>([
+        ...activeEnrollments.map((item) => item.cohort_id).filter((id): id is string => Boolean(id)),
+        ...(studentRecord?.cohort_id ? [studentRecord.cohort_id] : []),
+        ...(profileData.cohort_id ? [profileData.cohort_id] : []),
+      ])];
+
+      // -----------------------------------------------
+      // LOAD PUBLISHED ASSESSMENTS FOR THIS STUDENT
+      // Assessments are assigned using the actual schema fields:
+      // assessments.course_id and assessments.cohort_id.
+      // This runs even when course_enrollments has no matching row.
+      // -----------------------------------------------
+      const assignmentFilters: string[] = [];
+      if (courseIds.length) assignmentFilters.push(`course_id.in.(${courseIds.join(",")})`);
+      if (cohortIds.length) assignmentFilters.push(`cohort_id.in.(${cohortIds.join(",")})`);
+      if (assignmentFilters.length) {
+        const { data: assessmentData, error: assessmentError } = await db
+          .from("assessments")
+          .select("id, course_id, cohort_id, title, description, assessment_type, total_marks, pass_mark, duration_minutes, status, created_at")
+          .eq("status", "published")
+          .or(assignmentFilters.join(","))
+          .order("created_at", { ascending: false });
+        if (assessmentError) throw assessmentError;
+        setAssessments((assessmentData || []) as Assessment[]);
+        // LOAD STUDENT ASSESSMENT RESULTS
+const { data: resultData, error: resultError } = await supabase
+  .from("assessment_results")
+  .select("id, assessment_id, score, total_marks, percentage, result_status, submitted_at")
+  .eq("student_id", user.id)
+  .order("submitted_at", { ascending: false });
+
+if (resultError) {
+  console.error("Student results loading error:", resultError);
+  setResults([]);
+} else {
+  setResults((resultData || []) as Result[]);
+}
+      } else {
+        setAssessments([]);
+      }
+
+      // -----------------------------------------------
+      // LOAD STUDENT ASSESSMENT RESULTS
+      // assessment_results.student_id references students.id.
+      // -----------------------------------------------
+      const { data: resultData, error: resultError } = await db
+        .from("assessment_results")
+        .select("id, assessment_id, score, total_marks, percentage, result_status, submitted_at")
+        .eq("student_id", user.id)
+        .order("submitted_at", { ascending: false });
+      if (resultError) throw resultError;
+      setResults((resultData || []) as Result[]);
+
+      // -----------------------------------------------
+      // LOAD STUDENT LESSON PROGRESS
+      // -----------------------------------------------
+      const { data: progressData, error: progressError } = await db
+        .from("lesson_progress")
+        .select("id, lesson_id, completed")
+        .eq("student_id", user.id);
+      if (progressError) throw progressError;
+      setProgress((progressData || []) as Progress[]);
+
+      // -----------------------------------------------
+      // LOAD PUBLISHED COURSES / MODULES / LESSONS
+      // Keep the existing learning experience, but do not stop assessment
+      // loading when the student has no active course enrollment row.
+      // -----------------------------------------------
+      if (courseIds.length === 0) {
         setCourses([]);
         setModules([]);
         setLessons([]);
         setLiveSessions([]);
-        setAssessments([]);
-        setResults([]);
-        setProgress([]);
-
-        return;
-      }
-
-      const courseIds = [
-        ...new Set(
-          activeEnrollments.map(
-            (item) => item.course_id
-          )
-        ),
-      ];
-
-      const cohortIds = [
-        ...new Set(
-          activeEnrollments
-            .map((item) => item.cohort_id)
-            .filter(
-              (id): id is string => Boolean(id)
-            )
-        ),
-      ];
-
-      // -----------------------------------------------
-      // LOAD PUBLISHED COURSES
-      // -----------------------------------------------
-
-      const {
-        data: courseData,
-        error: courseError,
-      } = await supabase
-        .from("courses")
-        .select("*")
-        .in("id", courseIds)
-        .eq("status", "published");
-
-      if (courseError) throw courseError;
-
-      setCourses((courseData || []) as Course[]);
-
-      // -----------------------------------------------
-      // LOAD PUBLISHED MODULES
-      // -----------------------------------------------
-
-      let moduleQuery = supabase
-        .from("course_modules")
-        .select("*")
-        .in("course_id", courseIds)
-        .eq("status", "published");
-
-      if (cohortIds.length > 0) {
-        moduleQuery = moduleQuery.or(
-          `cohort_id.is.null,cohort_id.in.(${cohortIds.join(",")})`
-        );
       } else {
-        moduleQuery = moduleQuery.is(
-          "cohort_id",
-          null
-        );
-      }
-
-      const {
-        data: moduleData,
-        error: moduleError,
-      } = await moduleQuery.order("module_order");
-
-      if (moduleError) throw moduleError;
-
-      const moduleList =
-        (moduleData || []) as Module[];
-
-      setModules(moduleList);
-
-      const moduleIds = moduleList.map(
-        (item) => item.id
-      );
-
-      // -----------------------------------------------
-      // LOAD COURSE LESSONS
-      // -----------------------------------------------
-
-      let lessonList: CourseLesson[] = [];
-
-      if (moduleIds.length > 0) {
-        const {
-          data: lessonData,
-          error: lessonError,
-        } = await supabase
-          .from("course_lessons")
+        const { data: courseData, error: courseError } = await db
+          .from("courses")
           .select("*")
-          .in("module_id", moduleIds)
-          .eq("status", "published")
-          .order("lesson_number");
+          .in("id", courseIds)
+          .eq("status", "published");
+        if (courseError) throw courseError;
+        setCourses((courseData || []) as Course[]);
 
-        if (lessonError) throw lessonError;
+        let moduleQuery = db.from("course_modules").select("*")
+          .in("course_id", courseIds).eq("status", "published");
+        if (cohortIds.length) {
+          moduleQuery = moduleQuery.or(`cohort_id.is.null,cohort_id.in.(${cohortIds.join(",")})`);
+        } else {
+          moduleQuery = moduleQuery.is("cohort_id", null);
+        }
+        const { data: moduleData, error: moduleError } = await moduleQuery.order("module_order");
+        if (moduleError) throw moduleError;
+        const moduleList = (moduleData || []) as Module[];
+        setModules(moduleList);
+        const moduleIds = moduleList.map((item) => item.id);
 
-        lessonList =
-          (lessonData || []) as CourseLesson[];
+        let lessonList: CourseLesson[] = [];
+        let sessionList: LiveSession[] = [];
+        if (moduleIds.length) {
+          const [{ data: lessonData, error: lessonError },
+                 { data: sessionData, error: sessionError }] = await Promise.all([
+            db.from("course_lessons").select("*").in("module_id", moduleIds)
+              .eq("status", "published").order("lesson_number"),
+            db.from("lessons").select("*").in("module_id", moduleIds)
+              .eq("status", "published").order("lesson_order"),
+          ]);
+          if (lessonError) throw lessonError;
+          if (sessionError) throw sessionError;
+          lessonList = (lessonData || []) as CourseLesson[];
+          sessionList = (sessionData || []) as LiveSession[];
+        }
+        setLessons(lessonList);
+        setLiveSessions(sessionList);
       }
-
-      setLessons(lessonList);
-
-      // -----------------------------------------------
-      // LOAD EXISTING COURSE LIVE SESSIONS
-      // -----------------------------------------------
-
-      let sessionList: LiveSession[] = [];
-
-      if (moduleIds.length > 0) {
-        const {
-          data: sessionData,
-          error: sessionError,
-        } = await supabase
-          .from("lessons")
-          .select("*")
-          .in("module_id", moduleIds)
-          .eq("status", "published")
-          .order("lesson_order");
-
-        if (sessionError) throw sessionError;
-
-        sessionList =
-          (sessionData || []) as LiveSession[];
-      }
-
-      setLiveSessions(sessionList);
-
-      // -----------------------------------------------
-      // LOAD PUBLISHED ASSESSMENTS
-      // -----------------------------------------------
-
-      let assessmentQuery = supabase
-        .from("assessments")
-        .select("*")
-        .in("course_id", courseIds)
-        .eq("status", "published");
-
-      if (cohortIds.length > 0) {
-        assessmentQuery = assessmentQuery.or(
-          `cohort_id.is.null,cohort_id.in.(${cohortIds.join(",")})`
-        );
-      } else {
-        assessmentQuery = assessmentQuery.is(
-          "cohort_id",
-          null
-        );
-      }
-
-      const {
-        data: assessmentData,
-        error: assessmentError,
-      } = await assessmentQuery;
-
-      if (assessmentError) throw assessmentError;
-
-      setAssessments(
-        (assessmentData || []) as Assessment[]
-      );
-
-      // -----------------------------------------------
-      // LOAD STUDENT ASSESSMENT RESULTS
-      // -----------------------------------------------
-
-      const {
-        data: resultData,
-        error: resultError,
-      } = await supabase
-        .from("assessment_results")
-        .select("*")
-        .eq("student_id", user.id)
-        .order("submitted_at", {
-          ascending: false,
-        });
-
-      if (resultError) throw resultError;
-
-      setResults((resultData || []) as Result[]);
-
-      // -----------------------------------------------
-      // LOAD LESSON PROGRESS
-      // -----------------------------------------------
-
-      if (lessonList.length > 0) {
-        const lessonIds = lessonList.map(
-          (item) => item.id
-        );
-
-        const {
-          data: progressData,
-          error: progressError,
-        } = await supabase
-          .from("lesson_progress")
-          .select("id, lesson_id, completed")
-          .eq("student_id", user.id)
-          .in("lesson_id", lessonIds);
-
-        if (progressError) throw progressError;
-
-        setProgress(
-          (progressData || []) as Progress[]
-        );
-      } else {
-        setProgress([]);
-      }
-
     } catch (error: unknown) {
-      console.error(
-        "Student dashboard loading error:",
-        error
-      );
-
-      const errorMessage =
+      console.error("Unable to load the MedCraft student dashboard:", error);
+      setMessage(
         error instanceof Error
           ? error.message
-          : "An unexpected error occurred.";
-
-      setMessage(
-        "Unable to load your dashboard: " + errorMessage
+          : "Unable to load your dashboard. Please refresh or contact the academy."
       );
-
     } finally {
       setLoading(false);
     }
@@ -2636,4 +2540,4 @@ export default function StudentDashboard() {
         </Link>
       </div></main>
   );
-}
+  }

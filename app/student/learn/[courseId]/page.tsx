@@ -178,7 +178,7 @@ function StudentLearningContent() {
         return;
       }
 
-      const availableModules = moduleData || [];
+      const availableModules = (moduleData || []) as Module[];
       const moduleIds = availableModules.map((item) => item.id);
 
       let availableLessons: Lesson[] = [];
@@ -829,3 +829,4 @@ export default function StudentLearningPage() {
     </Suspense>
   );
 }
+
