@@ -176,7 +176,20 @@ async function checkStudentEligibility(
     );
   }
 
-  let studentRecord = linkedStudents?.[0] || null;
+type StudentRecord = {
+  id: string;
+  user_id: string | null;
+  auth_user_id: string | null;
+  full_name: string | null;
+  email: string | null;
+  course_id: string | null;
+  cohort_id: string | null;
+  enrollment_status: string | null;
+  payment_status: string | null;
+};
+
+let studentRecord: StudentRecord | null =
+  linkedStudents?.[0] ?? null;
 
   // Fallback to email when the ID linking columns do not match.
   if (!studentRecord && student.email) {

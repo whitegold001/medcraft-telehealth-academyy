@@ -5,8 +5,6 @@ import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { generateCertificate } from "@/lib/certificates/generateCertificate";
 
-
-
 type RouteContext = {
   params: Promise<{ assessmentId: string }>;
 };
@@ -67,7 +65,6 @@ export async function POST(
 
     if (studentError) {
       console.error("Student lookup error:", studentError);
-
       return errorResponse(
         "Unable to retrieve your student record.",
         500
@@ -99,7 +96,6 @@ export async function POST(
 
     if (assessmentError) {
       console.error("Assessment lookup error:", assessmentError);
-
       return errorResponse(
         "Unable to retrieve the examination.",
         500
@@ -152,7 +148,6 @@ export async function POST(
 
     if (questionsError) {
       console.error("Question retrieval error:", questionsError);
-
       return errorResponse(
         "Unable to retrieve examination questions.",
         500
@@ -269,29 +264,19 @@ export async function POST(
       p_answers: answers,
     });
 
-  
-if (saveError) {
-  console.error("ASSESSMENT DATABASE SAVE FAILURE:", {
-    message: saveError.message,
-    details: saveError.details,
-    hint: saveError.hint,
-    code: saveError.code,
-  });
-
-  return NextResponse.json(
-    {
-      success: false,
-      error: "Assessment database save failed.",
-      diagnostic: {
+    if (saveError) {
+      console.error("Assessment RPC failed:", {
         message: saveError.message,
         details: saveError.details,
         hint: saveError.hint,
         code: saveError.code,
-      },
-    },
-    { status: 500 }
-  );
-}
+      });
+
+      return errorResponse(
+        "Your examination could not be saved. Please try again.",
+        500
+      );
+    }
 
     // 10. Confirm saved result.
     let savedResult: any = Array.isArray(savedRows)
@@ -444,37 +429,39 @@ if (saveError) {
 
           const verificationToken = randomUUID();
 
-          const { data: newCertificate, error: insertError } =
-            await admin
-              .from("certificates")
-              .insert({
-                student_id: student.id,
-                student_name: student.full_name,
-                programme_name: programmeName,
-                cohort_name: cohortName,
-                certificate_id: certificateId,
-                verification_token: verificationToken,
-                issue_date: new Date()
-                  .toISOString()
-                  .slice(0, 10),
-                exam_score: Number(savedResult.percentage),
-                pass_mark: Number(savedResult.pass_mark),
-                status: "issued",
-              })
-              .select(`
-                id,
-                certificate_id,
-                verification_token,
-                student_name,
-                programme_name,
-                cohort_name,
-                issue_date,
-                exam_score,
-                pass_mark,
-                certificate_url,
-                status
-              `)
-              .single();
+          const {
+            data: newCertificate,
+            error: insertError,
+          } = await admin
+            .from("certificates")
+            .insert({
+              student_id: student.id,
+              student_name: student.full_name,
+              programme_name: programmeName,
+              cohort_name: cohortName,
+              certificate_id: certificateId,
+              verification_token: verificationToken,
+              issue_date: new Date()
+                .toISOString()
+                .slice(0, 10),
+              exam_score: Number(savedResult.percentage),
+              pass_mark: Number(savedResult.pass_mark),
+              status: "issued",
+            })
+            .select(`
+              id,
+              certificate_id,
+              verification_token,
+              student_name,
+              programme_name,
+              cohort_name,
+              issue_date,
+              exam_score,
+              pass_mark,
+              certificate_url,
+              status
+            `)
+            .single();
 
           if (insertError) {
             // Check whether another request created it.
@@ -578,48 +565,18 @@ if (saveError) {
 
           certificate = updatedCertificate;
         }
-      } catch (issuanceError: unknown) {
-        console.error("AUTOMATIC CERTIFICATE ISSUANCE FAILED:", {
-          error: issuanceError,
-          message:
-            issuanceError instanceof Error
-              ? issuanceError.message
-              : String(issuanceError),
-        });
+      } catch (issuanceError) {
+        console.error(
+          "Automatic certificate issuance failed:",
+          issuanceError
+        );
 
-        if (
-          issuanceError &&
-          typeof issuanceError === "object" &&
-          "message" in issuanceError
-        ) {
-          certificateError = String(
-            (issuanceError as { message: unknown }).message
-          );
-        } else {
-          certificateError = String(issuanceError);
-        }
+        certificateError =
+          issuanceError instanceof Error
+            ? issuanceError.message
+            : "Certificate issuance could not be completed.";
       }
     }
-  console.error("AUTOMATIC CERTIFICATE ISSUANCE FAILED:", {
-    error: issuanceError,
-    message:
-      issuanceError instanceof Error
-        ? issuanceError.message
-        : String(issuanceError),
-  });
-
-  if (
-    issuanceError &&
-    typeof issuanceError === "object" &&
-    "message" in issuanceError
-  ) {
-    certificateError = String(
-      (issuanceError as { message: unknown }).message
-    );
-  } else {
-    certificateError = String(issuanceError);
-  }
-}
 
     // 12. Return examination result and certificate.
     return NextResponse.json({
@@ -650,7 +607,6 @@ if (saveError) {
             error: certificateError,
           },
     });
-
   } catch (error) {
     console.error(
       "Unexpected examination submission error:",
