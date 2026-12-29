@@ -116,11 +116,13 @@ function isFinalExamination(value: string | null) {
 // STUDENT ELIGIBILITY
 // =====================================================
 
+
 async function checkStudentEligibility(
   admin: AdminClient,
   studentId: string,
   expectedProgramme?: string
 ) {
+  // 1. Retrieve student profile
   const { data: student, error: studentError } = await admin
     .from("profiles")
     .select(
@@ -137,68 +139,136 @@ async function checkStudentEligibility(
     throw new Error("This account is not a student account.");
   }
 
-  if (
-    String(student.enrollment_status || "").toLowerCase() !== "active"
-  ) {
+  if (String(student.enrollment_status).toLowerCase() !== "active") {
+    throw new Error("Student enrolment is not active.");
+  }
+
+  if (String(student.payment_status).toLowerCase() !== "paid") {
+    throw new Error("Student payment has not been confirmed.");
+  }
+
+  // 2. Find the actual students table record.
+  // IMPORTANT: This ID is different from the profile/auth ID.
+
+  let studentQuery = admin
+    .from("students")
+    .select(`
+      id,
+      user_id,
+      auth_user_id,
+      full_name,
+      email,
+      course_id,
+      cohort_id,
+      enrollment_status,
+      payment_status
+    `)
+    .or(
+      `auth_user_id.eq.${student.id},user_id.eq.${student.id}`
+    );
+
+  const { data: linkedStudents, error: linkedStudentError } =
+    await studentQuery;
+
+  if (linkedStudentError) {
     throw new Error(
-      "Certificate issuance denied. Student enrolment is not active."
+      `Unable to retrieve linked student record: ${linkedStudentError.message}`
     );
   }
 
-  if (
-    String(student.payment_status || "").toLowerCase() !== "paid"
-  ) {
+  let studentRecord = linkedStudents?.[0] || null;
+
+  // Fallback to email when the ID linking columns do not match.
+  if (!studentRecord && student.email) {
+    const { data: emailStudent, error: emailError } = await admin
+      .from("students")
+      .select(`
+        id,
+        user_id,
+        auth_user_id,
+        full_name,
+        email,
+        course_id,
+        cohort_id,
+        enrollment_status,
+        payment_status
+      `)
+      .ilike("email", student.email)
+      .maybeSingle();
+
+    if (emailError) throw emailError;
+
+    studentRecord = emailStudent;
+  }
+
+  if (!studentRecord) {
     throw new Error(
-      "Certificate issuance denied. Student payment has not been confirmed."
+      "No student database record is linked to this login."
     );
   }
 
+  // 3. Verify programme
   const programmeName = String(student.programme || "").trim();
 
   if (!programmeName) {
-    throw new Error("Student programme is missing from the profile.");
+    throw new Error("Student programme is missing.");
   }
 
   if (
     expectedProgramme &&
     programmeName.toLowerCase() !== expectedProgramme.trim().toLowerCase()
   ) {
+    throw new Error("Student programme does not match.");
+  }
+
+  // 4. Find registered course
+  let courseId = studentRecord.course_id;
+
+  if (!courseId) {
+    const { data: courses, error: courseError } = await admin
+      .from("courses")
+      .select("id, title")
+      .ilike("title", programmeName);
+
+    if (courseError) throw courseError;
+
+    const matchingCourse = (courses || []).find(
+      (course: any) =>
+        String(course.title).trim().toLowerCase() ===
+        programmeName.toLowerCase()
+    );
+
+    courseId = matchingCourse?.id;
+  }
+
+  if (!courseId) {
     throw new Error(
-      "The selected programme does not match the student's registered programme."
+      `No course matches the student's programme: ${programmeName}.`
     );
   }
 
-  const { data: courses, error: courseError } = await admin
-    .from("courses")
-    .select("id, title")
-    .ilike("title", programmeName);
-
-  if (courseError) {
-    throw new Error("Unable to verify the student's registered course.");
-  }
-
-  const matchingCourse = (courses || []).find(
-    (course: any) =>
-      String(course.title || "").trim().toLowerCase() ===
-      programmeName.toLowerCase()
-  );
-
-  if (!matchingCourse) {
-    throw new Error(
-      `No course matches the student's registered programme: ${programmeName}.`
-    );
-  }
+  // 5. Retrieve final examinations
+  const cohortId =
+    studentRecord.cohort_id || student.cohort_id;
 
   let examQuery = admin
     .from("assessments")
-    .select(
-      "id, course_id, cohort_id, title, assessment_type, total_marks, pass_mark, status"
-    )
-    .eq("course_id", matchingCourse.id);
+    .select(`
+      id,
+      course_id,
+      cohort_id,
+      title,
+      assessment_type,
+      total_marks,
+      pass_mark,
+      status
+    `)
+    .eq("course_id", courseId)
+    .eq("status", "published");
 
-  if (student.cohort_id) {
+  if (cohortId) {
     examQuery = examQuery.or(
-      `cohort_id.is.null,cohort_id.eq.${student.cohort_id}`
+      `cohort_id.is.null,cohort_id.eq.${cohortId}`
     );
   } else {
     examQuery = examQuery.is("cohort_id", null);
@@ -207,52 +277,66 @@ async function checkStudentEligibility(
   const { data: assessments, error: assessmentError } =
     await examQuery;
 
-  if (assessmentError) {
-    throw new Error("Unable to retrieve examination information.");
-  }
+  if (assessmentError) throw assessmentError;
 
   const examinations = (assessments || []).filter(
-    (item: any) => isFinalExamination(item.assessment_type)
+    (item: any) => {
+      const type = String(item.assessment_type || "")
+        .trim()
+        .toLowerCase()
+        .replace(/[\s-]+/g, "_");
+
+      return [
+        "exam",
+        "examination",
+        "final_exam",
+        "final_examination",
+      ].includes(type);
+    }
   );
 
-  if (examinations.length === 0) {
+  if (!examinations.length) {
     throw new Error(
-      "No final examination has been configured for this programme."
+      "No published final examination was found for this programme."
     );
   }
 
+  // 6. CRITICAL FIX:
+  // Search results using students.id, NOT profiles.id.
+
   const examinationIds = examinations.map(
-    (item: any) => item.id
+    (exam: any) => exam.id
   );
 
   const { data: results, error: resultError } = await admin
     .from("assessment_results")
     .select("*")
-    .eq("student_id", studentId)
+    .eq("student_id", studentRecord.id)
     .in("assessment_id", examinationIds)
     .not("submitted_at", "is", null)
     .order("submitted_at", { ascending: false });
 
   if (resultError) {
     throw new Error(
-      "Unable to retrieve the student's examination results."
+      `Unable to retrieve examination results: ${resultError.message}`
     );
   }
 
-  if (!results || results.length === 0) {
+  if (!results?.length) {
     throw new Error(
       "No completed final examination result was found for this student."
     );
   }
 
+  // 7. Verify latest result
   const latestResult = results[0];
 
   const examination = examinations.find(
-    (item: any) => item.id === latestResult.assessment_id
+    (exam: any) => exam.id === latestResult.assessment_id
   );
 
   if (!examination) {
-    throw new Error("The examination record could not be matched.");
+    throw new Error("Examination record could not be matched.");
   }
 
   const score = Number(latestResult.score);
@@ -261,7 +345,9 @@ async function checkStudentEligibility(
     latestResult.total_marks ?? examination.total_marks
   );
 
-  const passMark = Number(examination.pass_mark);
+  const passMark = Number(
+    latestResult.pass_mark ?? examination.pass_mark
+  );
 
   if (
     !Number.isFinite(score) ||
@@ -271,44 +357,38 @@ async function checkStudentEligibility(
     score < 0 ||
     score > totalMarks ||
     passMark < 0 ||
-    passMark > totalMarks
+    score < passMark
   ) {
-    throw new Error(
-      "The examination result contains invalid score information."
-    );
+    throw new Error("Examination score is invalid or below the pass mark.");
   }
-
-  const resultStatus = String(
-    latestResult.result_status || ""
-  ).toLowerCase();
 
   if (
-    score < passMark ||
-    !["passed", "pass"].includes(resultStatus)
+    latestResult.passed !== true &&
+    !["passed", "pass"].includes(
+      String(latestResult.result_status || "").toLowerCase()
+    )
   ) {
-    throw new Error(
-      `Certificate denied. Examination score: ${score}/${totalMarks}. Required pass mark: ${passMark}.`
-    );
+    throw new Error("Student has not passed the final examination.");
   }
 
+  // 8. Retrieve cohort name
   let cohortName: string | null = null;
 
-  if (student.cohort_id) {
+  if (cohortId) {
     const { data: cohort, error: cohortError } = await admin
       .from("cohorts")
       .select("name")
-      .eq("id", student.cohort_id)
+      .eq("id", cohortId)
       .maybeSingle();
 
-    if (cohortError) {
-      throw new Error("Unable to retrieve student cohort.");
-    }
+    if (cohortError) throw cohortError;
 
     cohortName = cohort?.name || null;
   }
 
   return {
     student,
+    studentRecord,
     examination,
     exam: latestResult,
     score,
@@ -318,7 +398,6 @@ async function checkStudentEligibility(
     programmeName,
   };
 }
-
 // =====================================================
 // EMAIL NOTIFICATION
 // =====================================================
@@ -537,12 +616,13 @@ export async function POST(request: NextRequest) {
       );
 
       const {
-        student,
-        score,
-        passMark,
-        cohortName,
-        programmeName,
-      } = eligibility;
+  student,
+  studentRecord,
+  score,
+  passMark,
+  cohortName,
+  programmeName,
+} = eligibility;
 
       const { data: existing, error: duplicateError } =
         await admin

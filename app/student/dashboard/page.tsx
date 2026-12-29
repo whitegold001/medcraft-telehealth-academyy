@@ -88,6 +88,16 @@ type CohortClassResource = {
   download_url: string;
 };
 
+type DriveRecording = {
+  id: string;
+  name: string;
+  mimeType: string;
+  size?: string;
+  createdTime?: string;
+  folderName?: string;
+  playbackUrl: string;
+};
+
 function formatCohortClassDate(value: string | null | undefined) {
   if (!value) return "Date to be announced";
   const date = new Date(value);
@@ -213,8 +223,28 @@ export default function StudentDashboard() {
   const [cohortLiveClassesError, setCohortLiveClassesError] = useState("");
   const [classResources, setClassResources] =
     useState<CohortClassResource[]>([]);
+    const [driveVideosByWeek, setDriveVideosByWeek] = useState<
+  Record<number, DriveRecording[]>
+>({});
+
+const [driveLoadingWeek, setDriveLoadingWeek] = useState<number | null>(null);
+
+const [driveErrorsByWeek, setDriveErrorsByWeek] = useState<
+  Record<number, string>
+>({});
+
+const [openDriveWeek, setOpenDriveWeek] = useState<number | null>(null);
+
+const [selectedDriveVideo, setSelectedDriveVideo] =
+  useState<DriveRecording | null>(null);
   const [classResourcesError, setClassResourcesError] = useState("");
   const [classResourcesMessage, setClassResourcesMessage] = useState("");
+  const [driveRecordings, setDriveRecordings] = useState<Record<number, DriveRecording[]>>({});
+  const [driveRecordingsLoading, setDriveRecordingsLoading] = useState(false);
+  const [driveRecordingsError, setDriveRecordingsError] = useState("");
+  const [activeDriveVideo, setActiveDriveVideo] = useState<DriveRecording | null>(null);
+  const [lessonDrivePlaybackUrls, setLessonDrivePlaybackUrls] = useState<Record<string, string>>({});
+  const [lessonDrivePlaybackLoading, setLessonDrivePlaybackLoading] = useState(false);
 
   const [assessments, setAssessments] =
     useState<Assessment[]>([]);
@@ -447,72 +477,123 @@ export default function StudentDashboard() {
       // The schema assigns students through students.course_id / cohort_id
       // and profiles.cohort_id. course_enrollments is also supported.
       // -----------------------------------------------
-      const db = supabase as any;
-      const [{ data: studentRecord, error: studentRecordError },
-             { data: enrollmentData, error: enrollmentError }] = await Promise.all([
-        db.from("students")
-          .select("id, course_id, cohort_id, cohort, enrollment_status, payment_status")
-          .eq("id", user.id)
-          .maybeSingle(),
-        db.from("course_enrollments")
-          .select("id, course_id, cohort_id, payment_status, enrollment_status")
-          .eq("student_id", user.id)
-          .eq("payment_status", "paid")
-          .eq("enrollment_status", "active"),
-      ]);
+     
+const db = supabase as any;
 
-      if (studentRecordError && studentRecordError.code !== "PGRST116") {
-        console.warn("Student assignment lookup:", studentRecordError.message);
-      }
-      if (enrollmentError) throw enrollmentError;
+const { data: studentRecord, error: studentRecordError } = await db
+  .from("students")
+  .select(`
+    id,
+    course_id,
+    cohort_id,
+    cohort,
+    enrollment_status,
+    payment_status
+  `)
+  .or(
+    `user_id.eq.${user.id},auth_user_id.eq.${user.id},id.eq.${user.id}`
+  )
+  .maybeSingle();
 
-      const activeEnrollments = (enrollmentData || []) as Enrollment[];
-      setEnrollments(activeEnrollments);
-
-      const courseIds = [...new Set<string>([
-        ...activeEnrollments.map((item) => item.course_id).filter(Boolean),
-        ...(studentRecord?.course_id ? [studentRecord.course_id] : []),
-      ])];
-      const cohortIds = [...new Set<string>([
-        ...activeEnrollments.map((item) => item.cohort_id).filter((id): id is string => Boolean(id)),
-        ...(studentRecord?.cohort_id ? [studentRecord.cohort_id] : []),
-        ...(profileData.cohort_id ? [profileData.cohort_id] : []),
-      ])];
-
-      // -----------------------------------------------
-      // LOAD PUBLISHED ASSESSMENTS FOR THIS STUDENT
-      // Assessments are assigned using the actual schema fields:
-      // assessments.course_id and assessments.cohort_id.
-      // This runs even when course_enrollments has no matching row.
-      // -----------------------------------------------
-      const assignmentFilters: string[] = [];
-      if (courseIds.length) assignmentFilters.push(`course_id.in.(${courseIds.join(",")})`);
-      if (cohortIds.length) assignmentFilters.push(`cohort_id.in.(${cohortIds.join(",")})`);
-      if (assignmentFilters.length) {
-        const { data: assessmentData, error: assessmentError } = await db
-          .from("assessments")
-          .select("id, course_id, cohort_id, title, description, assessment_type, total_marks, pass_mark, duration_minutes, status, created_at")
-          .eq("status", "published")
-          .or(assignmentFilters.join(","))
-          .order("created_at", { ascending: false });
-        if (assessmentError) throw assessmentError;
-        setAssessments((assessmentData || []) as Assessment[]);
-        // LOAD STUDENT ASSESSMENT RESULTS
-const { data: resultData, error: resultError } = await supabase
-  .from("assessment_results")
-  .select("id, assessment_id, score, total_marks, percentage, result_status, submitted_at")
-  .eq("student_id", user.id)
-  .order("submitted_at", { ascending: false });
-
-if (resultError) {
-  console.error("Student results loading error:", resultError);
-  setResults([]);
-} else {
-  setResults((resultData || []) as Result[]);
+if (studentRecordError) {
+  throw studentRecordError;
 }
-      } else {
-        setAssessments([]);
-      }
+
+if (!studentRecord) {
+  throw new Error(
+    "Your student record is not linked to your login."
+  );
+}
+
+setStudentId(studentRecord.id);
+
+const { data: enrollmentData, error: enrollmentError } = await db
+  .from("course_enrollments")
+  .select("id, course_id, cohort_id, payment_status, enrollment_status")
+  .eq("student_id", studentRecord.id)
+  .eq("payment_status", "paid")
+  .eq("enrollment_status", "active");
+
+if (enrollmentError) throw enrollmentError;
+
+const activeEnrollments = enrollmentData || [];
+
+setEnrollments(activeEnrollments);
+
+const courseIds = [
+  ...new Set([
+    ...activeEnrollments.map((item: any) => item.course_id).filter(Boolean),
+    ...(studentRecord.course_id ? [studentRecord.course_id] : []),
+  ]),
+];
+
+const cohortIds = [
+  ...new Set([
+    ...activeEnrollments.map((item: any) => item.cohort_id).filter(Boolean),
+    ...(studentRecord.cohort_id ? [studentRecord.cohort_id] : []),
+    ...(profileData.cohort_id ? [profileData.cohort_id] : []),
+  ]),
+];
+
+const assignmentFilters: string[] = [];
+
+if (courseIds.length) {
+  assignmentFilters.push(
+    `course_id.in.(${courseIds.join(",")})`
+  );
+}
+
+if (cohortIds.length) {
+  assignmentFilters.push(
+    `cohort_id.in.(${cohortIds.join(",")})`
+  );
+}
+
+if (assignmentFilters.length) {
+  const { data: assessmentData, error: assessmentError } = await db
+    .from("assessments")
+    .select(`
+      id,
+      course_id,
+      cohort_id,
+      title,
+      description,
+      assessment_type,
+      total_marks,
+      pass_mark,
+      duration_minutes,
+      status
+    `)
+    .eq("status", "published")
+    .or(assignmentFilters.join(","))
+    .order("created_at", { ascending: false });
+
+  if (assessmentError) throw assessmentError;
+
+  setAssessments(assessmentData || []);
+
+  const { data: resultData, error: resultError } = await db
+    .from("assessment_results")
+    .select(`
+      id,
+      assessment_id,
+      score,
+      total_marks,
+      percentage,
+      result_status,
+      submitted_at
+    `)
+    .eq("student_id", studentRecord.id)
+    .order("submitted_at", { ascending: false });
+
+  if (resultError) throw resultError;
+
+  setResults(resultData || []);
+} else {
+  setAssessments([]);
+  setResults([]);
+}
+
 
       // -----------------------------------------------
       // LOAD STUDENT ASSESSMENT RESULTS
@@ -597,7 +678,72 @@ if (resultError) {
       setLoading(false);
     }
   }, [supabase]);
+async function loadDriveWeek(week: number) {
+  setOpenDriveWeek(week);
 
+  // Do not fetch the same week's videos again unnecessarily.
+  if (driveVideosByWeek[week]) return;
+
+  setDriveLoadingWeek(week);
+
+  setDriveErrorsByWeek((previous) => ({
+    ...previous,
+    [week]: "",
+  }));
+
+  try {
+    const {
+      data: { session },
+      error: sessionError,
+    } = await supabase.auth.getSession();
+
+    if (sessionError) throw sessionError;
+
+    if (!session?.access_token) {
+      window.location.href = "/student/login";
+      return;
+    }
+
+    const response = await fetch(
+      `/api/student/drive-recordings?week=${week}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        cache: "no-store",
+      }
+    );
+
+    const result = await response.json().catch(() => ({}));
+
+    if (response.status === 401) {
+      window.location.href = "/student/login";
+      return;
+    }
+
+    if (!response.ok || !result.success) {
+      throw new Error(
+        result.error || `Unable to load Week ${week} recordings.`
+      );
+    }
+
+    setDriveVideosByWeek((previous) => ({
+      ...previous,
+      [week]: Array.isArray(result.videos) ? result.videos : [],
+    }));
+  } catch (error) {
+    setDriveErrorsByWeek((previous) => ({
+      ...previous,
+      [week]:
+        error instanceof Error
+          ? error.message
+          : "Unable to load recordings. Please try again.",
+    }));
+  } finally {
+    setDriveLoadingWeek(null);
+  }
+}
   // ===================================================
   // INITIALIZE DASHBOARD
   // ===================================================
@@ -653,6 +799,94 @@ if (resultError) {
 
     return () => window.clearInterval(intervalId);
   }, [studentId, supabase]);
+
+  // Load Google Drive videos only when the student opens Recordings.
+  // The browser receives short-lived, signed playback URLs, never Google credentials.
+  useEffect(() => {
+    if (activeTab !== "recordings" || !studentId) return;
+
+    let cancelled = false;
+
+    const loadDriveRecordings = async () => {
+      setDriveRecordingsLoading(true);
+      setDriveRecordingsError("");
+
+      try {
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        if (!session?.access_token) {
+          window.location.href = "/student/login";
+          return;
+        }
+
+        const headers = { Authorization: `Bearer ${session.access_token}` };
+        const responses = await Promise.all(
+          [1, 2, 3, 4].map(async (week) => {
+            const response = await fetch(`/api/student/drive-recordings?week=${week}`, {
+              method: "GET",
+              headers,
+              cache: "no-store",
+            });
+            const result = await response.json().catch(() => ({}));
+            if (response.status === 401) {
+              window.location.href = "/student/login";
+              throw new Error("Your session has expired. Please sign in again.");
+            }
+            if (!response.ok || !result.success) {
+              throw new Error(result.error || `Unable to load Week ${week} recordings.`);
+            }
+            return [week, Array.isArray(result.videos) ? result.videos : []] as const;
+          })
+        );
+
+        if (!cancelled) {
+          setDriveRecordings(Object.fromEntries(responses));
+        }
+
+        const driveLessons = liveSessions.filter(
+          (lesson) => lesson.recording_url && /drive\.google\.com/i.test(lesson.recording_url)
+        );
+        if (driveLessons.length > 0) {
+          if (!cancelled) setLessonDrivePlaybackLoading(true);
+          const lessonResults = await Promise.allSettled(driveLessons.map(async (lesson) => {
+            const fileId = lesson.recording_url?.match(/[-\w]{25,}/)?.[0];
+            if (!fileId) return [lesson.id, ""] as const;
+            const response = await fetch(`/api/student/drive-recordings?fileId=${encodeURIComponent(fileId)}`, {
+              headers,
+              cache: "no-store",
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok || !result.success || !result.video?.playbackUrl) {
+              return [lesson.id, ""] as const;
+            }
+            return [lesson.id, String(result.video.playbackUrl)] as const;
+          }));
+          if (!cancelled) {
+            const links = lessonResults
+              .filter((item): item is PromiseFulfilledResult<readonly [string, string]> => item.status === "fulfilled")
+              .map((item) => item.value)
+              .filter((item) => Boolean(item[1]));
+            setLessonDrivePlaybackUrls(Object.fromEntries(links));
+          }
+          if (!cancelled) setLessonDrivePlaybackLoading(false);
+        } else if (!cancelled) {
+          setLessonDrivePlaybackUrls({});
+          setLessonDrivePlaybackLoading(false);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setDriveRecordingsError(
+            error instanceof Error ? error.message : "Unable to load Google Drive recordings."
+          );
+        }
+      } finally {
+        if (!cancelled) setDriveRecordingsLoading(false);
+      }
+    };
+
+    void loadDriveRecordings();
+    return () => { cancelled = true; };
+  }, [activeTab, studentId, supabase, liveSessions]);
 
   // ===================================================
   // MARK LESSON COMPLETE / INCOMPLETE
@@ -2070,403 +2304,420 @@ if (resultError) {
             </div>
           )}
 
+{/* =================================================
+    ASSESSMENTS TAB
+================================================= */}
+{activeTab === "assessments" && (
+  <div className="space-y-6">
+    <div>
+      <p className="text-sm font-semibold text-[#12B6AE]">
+        MEDCRAFT TELEHEALTH ACADEMY
+      </p>
+      <h2 className="mt-2 text-2xl font-extrabold text-[#082C8B]">
+        My Assessments
+      </h2>
+      <p className="mt-2 text-sm text-slate-500">
+        View and complete your assigned assessments.
+      </p>
+    </div>
+
+    {assessments.length === 0 ? (
+      <div className="rounded-2xl border bg-white p-8 text-center">
+        <ClipboardList
+          size={42}
+          className="mx-auto text-[#12B6AE]"
+        />
+        <h3 className="mt-4 font-bold text-[#082C8B]">
+          No assessments available
+        </h3>
+        <p className="mt-2 text-sm text-slate-500">
+          Your published assessments will appear here once assigned to your course or cohort.
+        </p>
+      </div>
+    ) : (
+      <div className="grid gap-5 md:grid-cols-2">
+        {assessments.map((assessment) => {
+          const submitted = results.find(
+            (r) => r.assessment_id === assessment.id
+          );
+
+          return (
+            <div
+              key={assessment.id}
+              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+            >
+              <div className="flex items-center justify-between">
+                <ClipboardList
+                  size={30}
+                  className="text-[#12B6AE]"
+                />
+                <span className={`rounded-full px-3 py-1 text-xs font-bold ${
+                  submitted
+                    ? "bg-green-100 text-green-700"
+                    : "bg-blue-100 text-blue-700"
+                }`}>
+                  {submitted ? "Completed" : "Available"}
+                </span>
+              </div>
+
+              <h3 className="mt-5 text-lg font-bold text-[#082C8B]">
+                {assessment.title}
+              </h3>
+
+              <p className="mt-2 text-sm text-slate-500">
+                {assessment.description || "Complete this assessment to evaluate your learning progress."}
+              </p>
+
+              <div className="mt-5 flex flex-wrap gap-4 text-sm text-slate-600">
+                <span>Total marks: {assessment.total_marks ?? 0}</span>
+                <span>
+                  Duration: {assessment.duration_minutes ?? "N/A"} minutes
+                </span>
+              </div>
+
+              {submitted ? (
+                <div className="mt-5 rounded-xl bg-green-50 p-4">
+                  <p className="font-bold text-green-800">
+                    Assessment submitted
+                  </p>
+                  <p className="mt-2 text-sm text-green-700">
+                    Score: {submitted.score} / {submitted.total_marks}
+                  </p>
+                  <p className="mt-1 text-sm text-green-700">
+                    Result: {submitted.result_status}
+                  </p>
+                </div>
+              ) : (
+                <Link
+                  href={`/student/assessments/${assessment.id}`}
+                  className="mt-6 flex w-full items-center justify-center rounded-xl bg-[#082C8B] px-5 py-3 font-bold text-white hover:bg-[#12B6AE]"
+                >
+                  Start Assessment →
+                </Link>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    )}
+  </div>
+)}
+
+{/* =================================================
+    MY RESULTS TAB
+================================================= */}
+{activeTab === "results" && (
+  <div className="space-y-6">
+    <h2 className="text-2xl font-extrabold text-[#082C8B]">
+      My Assessment Results
+    </h2>
+
+    {results.length === 0 ? (
+      <div className="rounded-2xl border bg-white p-8 text-center">
+        <Trophy
+          size={42}
+          className="mx-auto text-[#12B6AE]"
+        />
+        <h3 className="mt-4 font-bold text-[#082C8B]">
+          No results yet
+        </h3>
+        <p className="mt-2 text-sm text-slate-500">
+          Your submitted assessment results will appear here.
+        </p>
+      </div>
+    ) : (
+      <div className="space-y-4">
+        {results.map((result) => {
+          const assessment = assessments.find(
+            (a) => a.id === result.assessment_id
+          );
+
+          return (
+            <div
+              key={result.id}
+              className="rounded-2xl border bg-white p-6 shadow-sm"
+            >
+              <h3 className="font-bold text-[#082C8B]">
+                {assessment?.title || "Assessment"}
+              </h3>
+
+              <p className="mt-3 text-sm text-slate-600">
+                Score: {result.score} / {result.total_marks}
+              </p>
+
+              <p className="mt-2 text-sm text-slate-600">
+                Percentage: {result.percentage}%
+              </p>
+
+              <span className="mt-4 inline-block rounded-full bg-teal-50 px-4 py-2 text-xs font-bold text-teal-700">
+                {result.result_status}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    )}
+  </div>
+)}
+
+          {/* =================================================
+              RECORDINGS TAB
+          ================================================= */}
           {/* =================================================
               RECORDINGS TAB
           ================================================= */}
 
           {activeTab === "recordings" && (
-
-            <div className="space-y-5">
-
-              <h2 className="text-xl font-bold text-[#17345F]">
-                Recorded Training Sessions
-              </h2>
-
-              <div className="rounded-xl border border-blue-100 bg-blue-50 p-5">
-
-                <p className="text-sm leading-6 text-blue-900">
-                  Missed a live Zoom class? Watch your recorded sessions here and catch up at your convenience.
-                </p>
-
-              </div>
-
-              {classResourcesError && <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{classResourcesError}</div>}
-
-              {recordedLessons.length === 0 && cohortRecordings.length === 0 ? (
-
-                <div className="rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,35,65,0.045)] p-10 text-center">
-
-                  <PlayCircle
-                    className="mx-auto mb-3 text-slate-300"
-                    size={45}
-                  />
-
-                  <h3 className="font-bold">
-                    No recordings available yet
-                  </h3>
-
-                  <p className="mt-2 text-sm text-slate-500">
-                    {classResourcesMessage || "Your recorded Zoom sessions will appear here once the academy publishes them for your cohort."}
-                  </p>
-
-                </div>
-
-              ) : (
-                <>
-                  {cohortRecordings.map((resource) => (
-                    <article key={resource.id} className="overflow-hidden rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,35,65,0.045)] shadow-sm">
-                      <div className="flex flex-col justify-between gap-2 border-b border-slate-100 p-5 sm:flex-row sm:items-start">
-                        <div>
-                          <span className="rounded-full bg-teal-50 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-teal-800">Published cohort recording</span>
-                          <h3 className="mt-3 text-lg font-extrabold text-[#17345F]">{resource.title}</h3>
-                          <p className="mt-1 text-sm text-slate-500">{resource.class_title}</p>
-                          {resource.description && <p className="mt-2 text-sm leading-6 text-slate-600">{resource.description}</p>}
-                        </div>
-                        <span className="text-xs text-slate-400">{formatCohortClassDate(resource.created_at)}</span>
-                      </div>
-                      <div className="bg-black">
-                        <video key={resource.id} controls playsInline preload="metadata" className="block aspect-video w-full bg-black" src={resource.signed_url}>
-                          Your browser does not support embedded video playback.
-                        </video>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-3 p-4">
-                        <span className="text-xs text-slate-500">{resource.original_file_name}</span>
-                        <a href={resource.download_url} download={resource.original_file_name} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-[#17345F] hover:border-[#28AFA5]"><ExternalLink size={15}/> Download recording</a>
-                      </div>
-                    </article>
-                  ))}
-
-                  {recordedLessons.map((lesson) => (
-
-                  <div
-                    key={lesson.id}
-                    className="flex flex-col justify-between gap-4 rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,35,65,0.045)] p-5 sm:flex-row sm:items-center"
-                  >
-
-                    <div className="flex items-start gap-3">
-
-                      <div className="rounded-xl bg-teal-50 p-3 text-[#28AFA5]">
-                        <PlayCircle size={25} />
-                      </div>
-
-                      <div>
-
-                        <h3 className="font-bold text-slate-800">
-                          {lesson.title}
-                        </h3>
-
-                        <p className="mt-1 text-sm text-slate-500">
-                          {lesson.duration_minutes || 0} minutes
-                        </p>
-
-                        <span className="mt-2 inline-block rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-700">
-                          Recording Available
-                        </span>
-
-                      </div>
-
-                    </div>
-
-                    <a
-                      href={lesson.recording_url || "#"}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#28AFA5] px-5 py-3 text-sm font-bold text-white"
-                    >
-                      Watch Recording
-                      <PlayCircle size={17} />
-                    </a>
-
-                  </div>
-                  ))}
-                </>
-              )}
-
-            </div>
-          )}
-
-          {/* =================================================
-              ASSESSMENTS TAB
-          ================================================= */}
-
-          {activeTab === "assessments" && (
-
             <div className="space-y-6">
 
               <div>
-
                 <p className="text-sm font-semibold text-[#28AFA5]">
-                  TEST YOUR KNOWLEDGE
+                  MEDCRAFT TRAINING LIBRARY
                 </p>
 
                 <h2 className="mt-2 text-2xl font-extrabold text-[#17345F]">
-                  My Assessments
+                  Recorded Training Sessions
                 </h2>
 
-                <p className="mt-2 text-sm text-slate-500">
-                  Complete your assessments and track your academic performance.
+                <p className="mt-2 text-sm leading-6 text-slate-500">
+                  Access your weekly training recordings. Select a week to view
+                  its videos and play available sessions.
                 </p>
-
               </div>
 
-              {assessments.length === 0 ? (
+              {/* GOOGLE DRIVE WEEKLY RECORDINGS */}
 
-                <div className="rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,35,65,0.045)] p-10 text-center">
-
-                  <ClipboardList
-                    className="mx-auto mb-3 text-slate-300"
-                    size={45}
-                  />
-
-                  <h3 className="font-bold text-[#17345F]">
-                    No Assessments Available
+              <section className="space-y-4">
+                <div>
+                  <h3 className="text-lg font-bold text-[#17345F]">
+                    Weekly Training Videos
                   </h3>
 
-                  <p className="mt-2 text-sm text-slate-500">
-                    Published assessments will appear here when available.
+                  <p className="mt-1 text-sm text-slate-500">
+                    Open a week below to access its recorded lessons.
                   </p>
-
                 </div>
 
-              ) : (
-
-                <div className="grid gap-5 md:grid-cols-2">
-
-                  {assessments.map((assessment) => {
-
-                    const existingResult = results.find(
-                      (result) =>
-                        result.assessment_id === assessment.id
-                    );
-
-                    return (
-                      <div
-                        key={assessment.id}
-                        className="rounded-[24px] border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,35,65,0.045)] shadow-sm"
-                      >
-
-                        <div className="mb-5 flex items-start justify-between">
-
-                          <div className="rounded-xl bg-blue-50 p-3 text-[#17345F]">
-                            <ClipboardList size={25} />
+                <div className="grid gap-4">
+                  {[
+                    {
+                      title: "Week 1",
+                      description: "Week 1 training recordings",
+                      folderId: "1aRS01RHg7bjd0VjCKZSN3R-KZAMfGJOl",
+                    },
+                    {
+                      title: "Week 2",
+                      description: "Week 2 training recordings",
+                      folderId: "15I7a2mvG8q6DdO1ex7tWCKdjTndCMa3V",
+                    },
+                    {
+                      title: "Week 3",
+                      description: "Week 3 training recordings",
+                      folderId: "1MrBF5fOv7Cq6Wdr-xWBn7HOCkdzyZlzY",
+                    },
+                    {
+                      title: "Week 4",
+                      description: "Week 4 training recordings",
+                      folderId: "11Gox9KNHerUxdgNdoLdQxVEp745znDBO",
+                    },
+                  ].map((week) => (
+                    <details
+                      key={week.folderId}
+                      className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+                    >
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 transition hover:bg-slate-50">
+                        <div className="flex min-w-0 items-center gap-4">
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-[#28AFA5]">
+                            <PlayCircle size={25} />
                           </div>
 
-                          <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-bold text-green-700">
-                            Published
+                          <div>
+                            <h4 className="font-bold text-[#17345F]">
+                              {week.title}
+                            </h4>
+
+                            <p className="mt-1 text-xs text-slate-500">
+                              {week.description}
+                            </p>
+                          </div>
+                        </div>
+
+                        <span className="shrink-0 text-sm font-semibold text-[#28AFA5] group-open:hidden">
+                          Open
+                        </span>
+
+                        <span className="hidden shrink-0 text-sm font-semibold text-slate-500 group-open:block">
+                          Close
+                        </span>
+                      </summary>
+
+                      <div className="border-t border-slate-100 p-3 sm:p-5">
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm font-semibold text-[#17345F]">
+                            {week.title} Videos
+                          </p>
+
+                          <a
+                            href={`https://drive.google.com/drive/folders/${week.folderId}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs font-bold text-[#28AFA5] hover:underline"
+                          >
+                            Open in Google Drive
+                          </a>
+                        </div>
+
+                        <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                          <iframe
+                            title={`${week.title} training recordings`}
+                            src={`https://drive.google.com/embeddedfolderview?id=${week.folderId}#list`}
+                            className="h-[420px] w-full border-0 sm:h-[520px]"
+                            loading="lazy"
+                            allow="autoplay; fullscreen"
+                          />
+                        </div>
+
+                        <p className="mt-3 text-xs leading-5 text-slate-500">
+                          Select a video inside the folder to open its Google
+                          Drive preview. Playback availability depends on the
+                          file's sharing permissions.
+                        </p>
+                      </div>
+                    </details>
+                  ))}
+                </div>
+              </section>
+
+              {/* PUBLISHED COHORT RECORDINGS */}
+
+              {classResourcesError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+                  {classResourcesError}
+                </div>
+              )}
+
+              {cohortRecordings.length > 0 && (
+                <section className="space-y-4">
+                  <h3 className="text-lg font-bold text-[#17345F]">
+                    Additional Published Recordings
+                  </h3>
+
+                  {cohortRecordings.map((resource) => (
+                    <article
+                      key={resource.id}
+                      className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+                    >
+                      <div className="flex flex-col justify-between gap-2 border-b border-slate-100 p-5 sm:flex-row sm:items-start">
+                        <div>
+                          <span className="rounded-full bg-teal-50 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-teal-800">
+                            Published cohort recording
                           </span>
 
+                          <h3 className="mt-3 text-lg font-extrabold text-[#17345F]">
+                            {resource.title}
+                          </h3>
+
+                          <p className="mt-1 text-sm text-slate-500">
+                            {resource.class_title}
+                          </p>
+
+                          {resource.description && (
+                            <p className="mt-2 text-sm leading-6 text-slate-600">
+                              {resource.description}
+                            </p>
+                          )}
                         </div>
 
-                        <h3 className="text-lg font-bold text-[#17345F]">
-                          {assessment.title}
-                        </h3>
-
-                        <p className="mt-2 text-sm leading-6 text-slate-500">
-                          {assessment.description ||
-                            "Complete this assessment to evaluate your understanding of the training."}
-                        </p>
-
-                        <div className="mt-5 grid grid-cols-2 gap-3">
-
-                          <div className="rounded-xl bg-slate-50 p-3">
-                            <p className="text-xs text-slate-500">
-                              Total Marks
-                            </p>
-                            <p className="mt-1 font-bold">
-                              {assessment.total_marks ?? 0}
-                            </p>
-                          </div>
-
-                          <div className="rounded-xl bg-slate-50 p-3">
-                            <p className="text-xs text-slate-500">
-                              Duration
-                            </p>
-                            <p className="mt-1 font-bold">
-                              {assessment.duration_minutes ?? 0} minutes
-                            </p>
-                          </div>
-
-                          <div className="rounded-xl bg-slate-50 p-3">
-                            <p className="text-xs text-slate-500">
-                              Pass Mark
-                            </p>
-                            <p className="mt-1 font-bold">
-                              {assessment.pass_mark ?? 0}
-                            </p>
-                          </div>
-
-                          <div className="rounded-xl bg-slate-50 p-3">
-                            <p className="text-xs text-slate-500">
-                              Type
-                            </p>
-                            <p className="mt-1 font-bold">
-                              {assessment.assessment_type || "General"}
-                            </p>
-                          </div>
-
-                        </div>
-
-                        {existingResult && (
-
-                          <div className="mt-4 rounded-xl border border-teal-100 bg-teal-50 p-3">
-
-                            <p className="text-xs font-semibold text-teal-800">
-                              Previous Submission
-                            </p>
-
-                            <p className="mt-1 text-sm font-bold text-teal-900">
-                              Score: {existingResult.score ?? 0} / {existingResult.total_marks ?? assessment.total_marks ?? 0}
-                            </p>
-
-                            <p className="mt-1 text-sm text-teal-800">
-                              Result: {existingResult.result_status || "Pending"}
-                            </p>
-
-                          </div>
-                        )}
-
-                        <Link
-                          href={`/student/assessments/${assessment.id}`}
-                          className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#17345F] px-5 py-3 text-sm font-bold text-white hover:bg-blue-900"
-                        >
-                          {existingResult
-                            ? "View Assessment"
-                            : "Start Assessment"}
-
-                          <ExternalLink size={16} />
-                        </Link>
-
+                        <span className="text-xs text-slate-400">
+                          {formatCohortClassDate(resource.created_at)}
+                        </span>
                       </div>
-                    );
-                  })}
 
-                </div>
+                      <div className="bg-black">
+                        <video
+                          key={resource.id}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          className="block aspect-video w-full bg-black"
+                          src={resource.signed_url}
+                        >
+                          Your browser does not support embedded video playback.
+                        </video>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+                        <span className="text-xs text-slate-500">
+                          {resource.original_file_name}
+                        </span>
+
+                        <a
+                          href={resource.download_url}
+                          download={resource.original_file_name}
+                          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-[#17345F] hover:border-[#28AFA5]"
+                        >
+                          <ExternalLink size={15} />
+                          Download recording
+                        </a>
+                      </div>
+                    </article>
+                  ))}
+                </section>
+              )}
+
+              {/* COURSE LESSON RECORDINGS */}
+
+              {recordedLessons.length > 0 && (
+                <section className="space-y-4">
+                  <h3 className="text-lg font-bold text-[#17345F]">
+                    Course Lesson Recordings
+                  </h3>
+
+                  {recordedLessons.map((lesson) => (
+                    <div
+                      key={lesson.id}
+                      className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center"
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="rounded-xl bg-teal-50 p-3 text-[#28AFA5]">
+                          <PlayCircle size={25} />
+                        </div>
+
+                        <div>
+                          <h3 className="font-bold text-slate-800">
+                            {lesson.title}
+                          </h3>
+
+                          <p className="mt-1 text-sm text-slate-500">
+                            {lesson.duration_minutes || 0} minutes
+                          </p>
+
+                          <span className="mt-2 inline-block rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-700">
+                            Recording Available
+                          </span>
+                        </div>
+                      </div>
+
+                      <a
+                        href={lesson.recording_url || "#"}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#28AFA5] px-5 py-3 text-sm font-bold text-white"
+                      >
+                        Watch Recording
+                        <PlayCircle size={17} />
+                      </a>
+                    </div>
+                  ))}
+                </section>
               )}
 
             </div>
           )}
 
           {/* =================================================
-              RESULTS TAB
+              FOOTER
           ================================================= */}
-
-          {activeTab === "results" && (
-
-            <div className="space-y-6">
-
-              <h2 className="text-2xl font-extrabold text-[#17345F]">
-                My Assessment Results
-              </h2>
-
-              <p className="text-sm text-slate-500">
-                Review your submitted assessments and academic performance.
-              </p>
-
-              {results.length === 0 ? (
-
-                <div className="rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,35,65,0.045)] p-10 text-center">
-
-                  <Award
-                    className="mx-auto mb-3 text-slate-300"
-                    size={45}
-                  />
-
-                  <h3 className="font-bold text-[#17345F]">
-                    No Results Available
-                  </h3>
-
-                  <p className="mt-2 text-sm text-slate-500">
-                    Your assessment results will appear here after submission.
-                  </p>
-
-                </div>
-
-              ) : (
-
-                results.map((result) => {
-
-                  const assessment = assessments.find(
-                    (item) =>
-                      item.id === result.assessment_id
-                  );
-
-                  const passed = [
-                    "passed",
-                    "pass",
-                  ].includes(
-                    (result.result_status || "").toLowerCase()
-                  );
-
-                  return (
-                    <div
-                      key={result.id}
-                      className="rounded-2xl border border-slate-200/80 bg-white shadow-sm p-5"
-                    >
-
-                      <h3 className="font-bold text-[#17345F]">
-                        {assessment?.title || "Assessment"}
-                      </h3>
-
-                      <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
-
-                        <div>
-                          <p className="text-xs text-slate-500">
-                            Score
-                          </p>
-
-                          <p className="mt-1 font-bold">
-                            {result.score ?? 0} / {result.total_marks ?? 0}
-                          </p>
-                        </div>
-
-                        <div>
-                          <p className="text-xs text-slate-500">
-                            Percentage
-                          </p>
-
-                          <p className="mt-1 font-bold">
-                            {Number(
-                              result.percentage || 0
-                            ).toFixed(1)}%
-                          </p>
-                        </div>
-
-                        <div>
-                          <p className="text-xs text-slate-500">
-                            Result
-                          </p>
-
-                          <span
-                            className={`mt-1 inline-block rounded-full px-3 py-1 text-xs font-bold ${
-                              passed
-                                ? "bg-green-100 text-green-700"
-                                : "bg-red-100 text-red-700"
-                            }`}
-                          >
-                            {result.result_status || "Pending"}
-                          </span>
-
-                        </div>
-
-                      </div>
-
-                      {result.submitted_at && (
-                        <p className="mt-4 text-xs text-slate-400">
-                          Submitted:{" "}
-                          {new Date(
-                            result.submitted_at
-                          ).toLocaleString()}
-                        </p>
-                      )}
-
-                    </div>
-                  );
-                })
-              )}
-
-            </div>
-          )}
-
           {/* =================================================
               FOOTER
           ================================================= */}

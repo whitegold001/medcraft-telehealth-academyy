@@ -269,19 +269,29 @@ export async function POST(
       p_answers: answers,
     });
 
-    if (saveError) {
-      console.error("Assessment RPC failed:", {
+  
+if (saveError) {
+  console.error("ASSESSMENT DATABASE SAVE FAILURE:", {
+    message: saveError.message,
+    details: saveError.details,
+    hint: saveError.hint,
+    code: saveError.code,
+  });
+
+  return NextResponse.json(
+    {
+      success: false,
+      error: "Assessment database save failed.",
+      diagnostic: {
         message: saveError.message,
         details: saveError.details,
         hint: saveError.hint,
         code: saveError.code,
-      });
-
-      return errorResponse(
-        "Your examination could not be saved. Please try again.",
-        500
-      );
-    }
+      },
+    },
+    { status: 500 }
+  );
+}
 
     // 10. Confirm saved result.
     let savedResult: any = Array.isArray(savedRows)
@@ -568,19 +578,27 @@ export async function POST(
 
           certificate = updatedCertificate;
         }
+} catch (issuanceError: unknown) {
+  console.error("AUTOMATIC CERTIFICATE ISSUANCE FAILED:", {
+    error: issuanceError,
+    message:
+      issuanceError instanceof Error
+        ? issuanceError.message
+        : String(issuanceError),
+  });
 
-      } catch (issuanceError) {
-        console.error(
-          "Automatic certificate issuance failed:",
-          issuanceError
-        );
-
-        certificateError =
-          issuanceError instanceof Error
-            ? issuanceError.message
-            : "Certificate issuance could not be completed.";
-      }
-    }
+  if (
+    issuanceError &&
+    typeof issuanceError === "object" &&
+    "message" in issuanceError
+  ) {
+    certificateError = String(
+      (issuanceError as { message: unknown }).message
+    );
+  } else {
+    certificateError = String(issuanceError);
+  }
+}
 
     // 12. Return examination result and certificate.
     return NextResponse.json({

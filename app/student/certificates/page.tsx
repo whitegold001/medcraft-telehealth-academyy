@@ -47,43 +47,87 @@ export default function StudentCertificatesPage() {
   const [sharing, setSharing] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
-  const loadCertificates = useCallback(async () => {
-    setLoading(true);
-    setError("");
+ 
+const loadCertificates = useCallback(async () => {
+  setLoading(true);
+  setError("");
 
-    try {
-      const {
-        data: { user },
-        error: authError,
-      } = await supabase.auth.getUser();
+  try {
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
 
-      if (authError || !user) {
-        window.location.replace("/student/login");
-        return;
-      }
+    if (authError || !user) {
+      window.location.replace("/student/login");
+      return;
+    }
 
-      const { data, error: certificateError } = await supabase
-        .from("certificates")
-        .select(
-          "id, student_id, student_name, programme_name, cohort_name, certificate_id, verification_token, issue_date, exam_score, pass_mark, certificate_url, status"
+    // Resolve the actual student record.
+    const db = supabase as any;
+
+    const { data: studentRecord, error: studentError } =
+      await db
+        .from("students")
+        .select("id, auth_user_id, user_id, email")
+        .or(
+          `id.eq.${user.id},auth_user_id.eq.${user.id},user_id.eq.${user.id}`
         )
-        .eq("student_id", user.id)
+        .limit(1)
+        .maybeSingle();
+
+    if (studentError) {
+      throw studentError;
+    }
+
+    // Search using both possible student identifiers.
+    const studentIds = [
+      user.id,
+      studentRecord?.id,
+    ].filter(
+      (id, index, array): id is string =>
+        Boolean(id) && array.indexOf(id) === index
+    );
+
+    const { data, error: certificateError } =
+      await db
+        .from("certificates")
+        .select(`
+          id,
+          student_id,
+          student_name,
+          programme_name,
+          cohort_name,
+          certificate_id,
+          verification_token,
+          issue_date,
+          exam_score,
+          pass_mark,
+          certificate_url,
+          status,
+          created_at
+        `)
+        .in("student_id", studentIds)
         .order("created_at", { ascending: false });
 
-      if (certificateError) throw certificateError;
-
-      setCertificates((data || []) as Certificate[]);
-    } catch (err) {
-      console.error("Certificate loading error:", err);
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load your certificates."
-      );
-    } finally {
-      setLoading(false);
+    if (certificateError) {
+      throw certificateError;
     }
-  }, [supabase]);
+
+    setCertificates((data || []) as Certificate[]);
+
+  } catch (err) {
+    console.error("Certificate loading error:", err);
+
+    setError(
+      err instanceof Error
+        ? err.message
+        : "Unable to load your certificates."
+    );
+  } finally {
+    setLoading(false);
+  }
+}, [supabase]);
 
   useEffect(() => {
     void loadCertificates();
