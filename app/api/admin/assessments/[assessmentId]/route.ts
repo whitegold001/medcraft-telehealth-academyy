@@ -42,7 +42,9 @@ export async function DELETE(
     if (
       profileError ||
       !profile ||
-      profile.role?.toLowerCase() !== "admin"
+!["admin", "super_admin"].includes(
+  profile.role?.toLowerCase() || ""
+)
     ) {
       return NextResponse.json(
         { error: "Access denied. Administrators only." },

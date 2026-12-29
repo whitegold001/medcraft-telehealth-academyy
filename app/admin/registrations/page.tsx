@@ -26,11 +26,20 @@ import {
   Phone,
   Copy,
   ExternalLink,
+  GraduationCap,
+  MessageCircle,
+  Filter,
+  UserCheck,
 } from "lucide-react";
 
 // =====================================================
-// TYPES
+// MEDCRAFT TELEHEALTH ACADEMY
+// ADMIN STUDENT REGISTRATION DASHBOARD
 // =====================================================
+
+// -----------------------------------------------------
+// TYPES
+// -----------------------------------------------------
 
 type Payment = {
   id: string;
@@ -48,7 +57,8 @@ type Registration = {
   email: string;
   phone: string;
   programme_name: string;
-  cohort_id: string;
+  cohort_id: string | null;
+  cohort_name: string;
   amount_kobo: number;
   currency: string;
   status: string;
@@ -69,19 +79,24 @@ type Statistics = {
 
 type DashboardResponse = {
   success: boolean;
-  registrations: Registration[];
-  statistics: Statistics;
-
-  // Invitation resend response
+  registrations?: Registration[];
+  statistics?: Statistics;
   invitationSent?: boolean;
+  paymentConfirmed?: boolean;
   message?: string;
-
-  // API error response
   error?: string;
 };
-// =====================================================
-// DEFAULT VALUES
-// =====================================================
+
+type FilterType =
+  | "all"
+  | "paid"
+  | "unpaid"
+  | "activation_pending"
+  | "active";
+
+// -----------------------------------------------------
+// CONSTANTS
+// -----------------------------------------------------
 
 const emptyStatistics: Statistics = {
   total: 0,
@@ -90,9 +105,9 @@ const emptyStatistics: Statistics = {
   activated: 0,
 };
 
-// =====================================================
+// -----------------------------------------------------
 // CURRENCY FORMATTER
-// =====================================================
+// -----------------------------------------------------
 
 function formatMoney(
   amountKobo: number,
@@ -104,7 +119,7 @@ function formatMoney(
     return new Intl.NumberFormat("en-NG", {
       style: "currency",
       currency: validCurrency,
-      maximumFractionDigits: 0,
+      maximumFractionDigits: 2,
     }).format(Number(amountKobo || 0) / 100);
   } catch {
     return `${validCurrency} ${(
@@ -113,14 +128,14 @@ function formatMoney(
   }
 }
 
-// =====================================================
+// -----------------------------------------------------
 // DATE FORMATTER
-// =====================================================
+// -----------------------------------------------------
 
-function formatDate(value: string | null): string {
-  if (!value) {
-    return "Not available";
-  }
+function formatDate(
+  value: string | null | undefined
+): string {
+  if (!value) return "Not available";
 
   const date = new Date(value);
 
@@ -137,9 +152,9 @@ function formatDate(value: string | null): string {
   });
 }
 
-// =====================================================
+// -----------------------------------------------------
 // STATUS FORMATTER
-// =====================================================
+// -----------------------------------------------------
 
 function statusLabel(status: string): string {
   return String(status || "unknown")
@@ -169,9 +184,39 @@ function statusStyle(status: string): string {
   }
 }
 
-// =====================================================
+// -----------------------------------------------------
+// PHONE NUMBER NORMALIZATION
+// -----------------------------------------------------
+
+function getWhatsAppUrl(phone: string): string {
+  let digits = String(phone || "").replace(/\D/g, "");
+
+  // Convert a Nigerian local number to international format.
+  if (digits.startsWith("0") && digits.length === 11) {
+    digits = `234${digits.slice(1)}`;
+  }
+
+  return digits.length >= 10
+    ? `https://wa.me/${digits}`
+    : "";
+}
+
+// -----------------------------------------------------
+// CHECK PAYMENT CONFIRMATION
+// -----------------------------------------------------
+
+function hasConfirmedPayment(
+  registration: Registration
+): boolean {
+  return (registration.payments || []).some(
+    (payment) =>
+      String(payment.status).toLowerCase() === "paid"
+  );
+}
+
+// -----------------------------------------------------
 // API RESPONSE HELPER
-// =====================================================
+// -----------------------------------------------------
 
 async function readResponse(
   response: Response
@@ -181,7 +226,7 @@ async function readResponse(
     error: "The server returned an invalid response.",
   }));
 
-  if (!response.ok || !result.success) {
+  if (!response.ok || result.success === false || result.error) {
     throw new Error(
       result.error || "Unable to complete the request."
     );
@@ -191,7 +236,7 @@ async function readResponse(
 }
 
 // =====================================================
-// MAIN ADMIN REGISTRATIONS PAGE
+// MAIN PAGE
 // =====================================================
 
 export default function AdminRegistrationsPage() {
@@ -211,6 +256,9 @@ export default function AdminRegistrationsPage() {
   const [success, setSuccess] = useState("");
 
   const [search, setSearch] = useState("");
+
+  const [filter, setFilter] =
+    useState<FilterType>("all");
 
   const [resending, setResending] =
     useState<string | null>(null);
@@ -252,9 +300,7 @@ export default function AdminRegistrationsPage() {
 
       const result = await readResponse(response);
 
-      setRegistrations(
-        result.registrations || []
-      );
+      setRegistrations(result.registrations || []);
 
       setStatistics({
         ...emptyStatistics,
@@ -279,7 +325,7 @@ export default function AdminRegistrationsPage() {
   }, []);
 
   // ---------------------------------------------------
-  // INITIAL PAGE LOAD
+  // INITIAL LOAD
   // ---------------------------------------------------
 
   useEffect(() => {
@@ -293,16 +339,30 @@ export default function AdminRegistrationsPage() {
   const filteredRegistrations = useMemo(() => {
     const query = search.toLowerCase().trim();
 
-    if (!query) {
-      return registrations;
-    }
-
     return registrations.filter((item) => {
+      const paid = hasConfirmedPayment(item);
+
+      const matchesFilter =
+        filter === "all" ||
+        (filter === "paid" && paid) ||
+        (filter === "unpaid" && !paid) ||
+        (filter === "activation_pending" &&
+          paid &&
+          ["paid", "processing", "activation_pending"]
+            .includes(item.status)) ||
+        (filter === "active" &&
+          item.status === "active");
+
+      if (!matchesFilter) return false;
+
+      if (!query) return true;
+
       const searchValues = [
         item.full_name,
         item.email,
         item.phone,
         item.programme_name,
+        item.cohort_name,
         item.status,
         ...item.payments.map(
           (payment) => payment.reference
@@ -315,10 +375,10 @@ export default function AdminRegistrationsPage() {
           .includes(query)
       );
     });
-  }, [registrations, search]);
+  }, [registrations, search, filter]);
 
   // ---------------------------------------------------
-  // RESEND STUDENT ACCOUNT INVITATION
+  // RESEND ACTIVATION INVITATION
   // ---------------------------------------------------
 
   async function resendInvitation(
@@ -327,13 +387,18 @@ export default function AdminRegistrationsPage() {
     setError("");
     setSuccess("");
 
+    if (!hasConfirmedPayment(registration)) {
+      setError(
+        "Only students with confirmed payments can receive activation invitations."
+      );
+      return;
+    }
+
     const confirmed = window.confirm(
       `Resend the account activation invitation to ${registration.email}?`
     );
 
-    if (!confirmed) {
-      return;
-    }
+    if (!confirmed) return;
 
     setResending(registration.id);
 
@@ -357,21 +422,18 @@ export default function AdminRegistrationsPage() {
       if (!result.invitationSent) {
         throw new Error(
           result.message ||
-          "The account invitation could not be sent."
+          "The account invitation could not be confirmed."
         );
       }
 
       setSuccess(
-        `Account activation invitation successfully sent to ${registration.email}.`
+        `Activation invitation successfully sent to ${registration.email}.`
       );
 
       await loadData();
 
     } catch (err) {
-      console.error(
-        "Invitation resend error:",
-        err
-      );
+      console.error("Invitation resend error:", err);
 
       setError(
         err instanceof Error
@@ -408,7 +470,7 @@ export default function AdminRegistrationsPage() {
   }
 
   // ---------------------------------------------------
-  // PAGE
+  // DASHBOARD
   // ---------------------------------------------------
 
   return (
@@ -416,9 +478,7 @@ export default function AdminRegistrationsPage() {
 
       <div className="mx-auto max-w-7xl">
 
-        {/* ==========================================
-            NAVIGATION
-        ========================================== */}
+        {/* NAVIGATION */}
 
         <Link
           href="/admin/dashboard"
@@ -428,9 +488,7 @@ export default function AdminRegistrationsPage() {
           Admin Dashboard
         </Link>
 
-        {/* ==========================================
-            HEADER
-        ========================================== */}
+        {/* HEADER */}
 
         <header className="mb-8">
 
@@ -443,50 +501,38 @@ export default function AdminRegistrationsPage() {
           </h1>
 
           <p className="mt-2 max-w-2xl text-sm leading-7 text-gray-500">
-            Monitor student registrations, Paystack payment
-            confirmations, account invitations and student
-            account activation.
+            View every student registration, contact details,
+            programme information, payment confirmation and
+            account activation status.
           </p>
 
         </header>
 
-        {/* ==========================================
-            ERROR MESSAGE
-        ========================================== */}
+        {/* ERROR */}
 
         {error && (
           <div className="mb-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
 
-            <AlertCircle
-              size={19}
-              className="mt-0.5 shrink-0"
-            />
+            <AlertCircle size={19} className="mt-0.5 shrink-0" />
 
             <p className="break-words">{error}</p>
 
           </div>
         )}
 
-        {/* ==========================================
-            SUCCESS MESSAGE
-        ========================================== */}
+        {/* SUCCESS */}
 
         {success && (
           <div className="mb-5 flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700">
 
-            <CheckCircle2
-              size={19}
-              className="mt-0.5 shrink-0"
-            />
+            <CheckCircle2 size={19} className="mt-0.5 shrink-0" />
 
             <p>{success}</p>
 
           </div>
         )}
 
-        {/* ==========================================
-            STATISTICS
-        ========================================== */}
+        {/* STATISTICS */}
 
         <section className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
 
@@ -504,15 +550,15 @@ export default function AdminRegistrationsPage() {
               color: "text-green-600",
             },
             {
-              label: "Awaiting Invitation",
+              label: "Awaiting Activation",
               value: statistics.awaitingInvitation,
-              icon: Mail,
+              icon: Clock,
               color: "text-amber-600",
             },
             {
-              label: "Activated Accounts",
+              label: "Active Accounts",
               value: statistics.activated,
-              icon: CheckCircle2,
+              icon: UserCheck,
               color: "text-green-600",
             },
           ].map((item) => {
@@ -523,7 +569,6 @@ export default function AdminRegistrationsPage() {
                 key={item.label}
                 className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm"
               >
-
                 <Icon
                   className={`mb-4 ${item.color}`}
                   size={29}
@@ -534,18 +579,15 @@ export default function AdminRegistrationsPage() {
                 </p>
 
                 <p className="mt-2 text-3xl font-extrabold text-[#082C8B]">
-                  {item.value}
+                  {item.value.toLocaleString("en-NG")}
                 </p>
-
               </div>
             );
           })}
 
         </section>
 
-        {/* ==========================================
-            REGISTRATION RECORDS
-        ========================================== */}
+        {/* REGISTRATION RECORDS */}
 
         <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7">
 
@@ -555,11 +597,11 @@ export default function AdminRegistrationsPage() {
 
             <div>
               <h2 className="text-xl font-bold text-[#082C8B]">
-                Registration Records
+                All Student Records
               </h2>
 
               <p className="mt-1 text-sm text-gray-500">
-                View payment and account activation details.
+                Search, monitor and manage registered students.
               </p>
             </div>
 
@@ -581,7 +623,7 @@ export default function AdminRegistrationsPage() {
 
           {/* SEARCH */}
 
-          <div className="relative mb-6">
+          <div className="relative mb-4">
 
             <Search
               size={19}
@@ -593,9 +635,46 @@ export default function AdminRegistrationsPage() {
               onChange={(event) =>
                 setSearch(event.target.value)
               }
-              placeholder="Search student, email, programme or payment reference..."
+              placeholder="Search name, email, phone, programme, cohort or payment reference..."
               className="w-full rounded-xl border border-gray-300 p-3 pl-10 text-black outline-none transition focus:border-[#12B6AE] focus:ring-2 focus:ring-teal-100"
             />
+
+          </div>
+
+          {/* FILTERS */}
+
+          <div className="mb-6 flex flex-wrap items-center gap-2">
+
+            <span className="mr-1 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gray-400">
+              <Filter size={15} />
+              Filter:
+            </span>
+
+            {[
+              { value: "all", label: "All Students" },
+              { value: "paid", label: "Paid" },
+              { value: "unpaid", label: "Unpaid" },
+              {
+                value: "activation_pending",
+                label: "Awaiting Activation",
+              },
+              { value: "active", label: "Active" },
+            ].map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() =>
+                  setFilter(item.value as FilterType)
+                }
+                className={`rounded-full px-4 py-2 text-xs font-bold transition ${
+                  filter === item.value
+                    ? "bg-[#082C8B] text-white"
+                    : "border border-gray-200 bg-white text-gray-600 hover:border-[#12B6AE]"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
 
           </div>
 
@@ -627,26 +706,37 @@ export default function AdminRegistrationsPage() {
               />
 
               <h3 className="font-bold text-gray-800">
-                No registration records found
+                No student records found
               </h3>
 
               <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-gray-500">
-                New student registrations will appear here
-                when applicants complete the registration form.
+                No registrations match your search or selected
+                filter. New registrations will appear here.
               </p>
 
             </div>
 
           ) : (
 
-            /* REGISTRATION CARDS */
+            /* STUDENT RECORDS */
 
             <div className="space-y-5">
 
               {filteredRegistrations.map((item) => {
 
+                const paid = hasConfirmedPayment(item);
+
                 const latestPayment =
                   item.payments?.[0] || null;
+
+                const paidPayment =
+                  item.payments?.find(
+                    (payment) =>
+                      payment.status.toLowerCase() === "paid"
+                  ) || null;
+
+                const whatsappUrl =
+                  getWhatsAppUrl(item.phone);
 
                 return (
                   <article
@@ -654,13 +744,11 @@ export default function AdminRegistrationsPage() {
                     className="rounded-2xl border border-gray-200 p-5 transition hover:shadow-sm sm:p-6"
                   >
 
-                    {/* STUDENT INFORMATION */}
-
                     <div className="flex flex-col justify-between gap-5 lg:flex-row">
 
                       <div className="min-w-0 flex-1">
 
-                        {/* NAME AND STATUS */}
+                        {/* NAME AND PAYMENT STATUS */}
 
                         <div className="flex flex-wrap items-center gap-3">
 
@@ -669,69 +757,132 @@ export default function AdminRegistrationsPage() {
                           </h3>
 
                           <span
-                            className={`rounded-full px-3 py-1 text-xs font-bold ${statusStyle(item.status)}`}
+                            className={`rounded-full px-3 py-1 text-xs font-bold ${
+                              paid
+                                ? "bg-green-100 text-green-700"
+                                : "bg-gray-100 text-gray-600"
+                            }`}
                           >
-                            {statusLabel(item.status)}
+                            {paid
+                              ? "PAYMENT CONFIRMED"
+                              : "PAYMENT NOT CONFIRMED"}
                           </span>
 
                         </div>
 
-                        {/* CONTACT */}
-
-                        <div className="mt-4 space-y-2">
-
-                          <p className="flex items-center gap-2 break-all text-sm text-gray-600">
-
-                            <Mail
-                              size={16}
-                              className="shrink-0 text-[#12B6AE]"
-                            />
-
-                            {item.email}
-
-                          </p>
-
-                          <p className="flex items-center gap-2 text-sm text-gray-600">
-
-                            <Phone
-                              size={16}
-                              className="shrink-0 text-[#12B6AE]"
-                            />
-
-                            {item.phone}
-
-                          </p>
-
-                        </div>
-
-                        {/* PROGRAMME */}
-
-                        <div className="mt-5 rounded-xl bg-gray-50 p-4">
-
-                          <p className="text-xs font-bold uppercase tracking-wider text-gray-400">
-                            Registered Programme
-                          </p>
-
-                          <p className="mt-2 font-bold text-[#082C8B]">
-                            {item.programme_name}
-                          </p>
-
-                          <p className="mt-3 text-xs font-bold uppercase text-gray-400">
-                            Registration Fee
-                          </p>
-
-                          <p className="mt-1 text-lg font-extrabold text-[#082C8B]">
-                            {formatMoney(
-                              item.amount_kobo,
-                              item.currency
-                            )}
-                          </p>
-
-                        </div>
-
-                        {/* REGISTRATION DATES */}
+                        {/* CONTACT INFORMATION */}
 
                         <div className="mt-4 grid gap-3 sm:grid-cols-2">
+
+                          <div>
+                            <p className="mb-1 text-xs font-bold uppercase tracking-wider text-gray-400">
+                              Email Address
+                            </p>
+
+                            <a
+                              href={`mailto:${item.email}`}
+                              className="flex items-center gap-2 break-all text-sm font-medium text-gray-700 hover:text-[#12B6AE]"
+                            >
+                              <Mail
+                                size={16}
+                                className="shrink-0 text-[#12B6AE]"
+                              />
+                              {item.email}
+                            </a>
+                          </div>
+
+                          <div>
+                            <p className="mb-1 text-xs font-bold uppercase tracking-wider text-gray-400">
+                              Phone Number
+                            </p>
+
+                            <div className="flex flex-wrap items-center gap-3">
+
+                              <a
+                                href={`tel:${item.phone}`}
+                                className="flex items-center gap-2 text-sm font-medium text-gray-700 hover:text-[#12B6AE]"
+                              >
+                                <Phone
+                                  size={16}
+                                  className="shrink-0 text-[#12B6AE]"
+                                />
+                                {item.phone || "Not provided"}
+                              </a>
+
+                              {whatsappUrl && (
+                                <a
+                                  href={whatsappUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-green-50 px-3 py-2 text-xs font-bold text-green-700 hover:bg-green-100"
+                                >
+                                  <MessageCircle size={15} />
+                                  WhatsApp
+                                  <ExternalLink size={12} />
+                                </a>
+                              )}
+
+                            </div>
+                          </div>
+
+                        </div>
+
+                        {/* PROGRAMME AND COHORT */}
+
+                        <div className="mt-5 grid gap-4 rounded-xl bg-gray-50 p-4 sm:grid-cols-2">
+
+                          <div>
+                            <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gray-400">
+                              <GraduationCap size={15} />
+                              Registered Programme
+                            </p>
+
+                            <p className="mt-2 font-bold text-[#082C8B]">
+                              {item.programme_name || "Not available"}
+                            </p>
+                          </div>
+
+                          <div>
+                            <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gray-400">
+                              <Users size={15} />
+                              Cohort
+                            </p>
+
+                            <p className="mt-2 font-bold text-[#082C8B]">
+                              {item.cohort_name || "Not assigned"}
+                            </p>
+                          </div>
+
+                          <div>
+                            <p className="text-xs font-bold uppercase tracking-wider text-gray-400">
+                              Registration Fee
+                            </p>
+
+                            <p className="mt-2 text-lg font-extrabold text-[#082C8B]">
+                              {formatMoney(
+                                item.amount_kobo,
+                                item.currency
+                              )}
+                            </p>
+                          </div>
+
+                          <div>
+                            <p className="text-xs font-bold uppercase tracking-wider text-gray-400">
+                              Student Account Status
+                            </p>
+
+                            <span
+                              className={`mt-2 inline-flex rounded-full px-3 py-1 text-xs font-bold ${statusStyle(item.status)}`}
+                            >
+                              {statusLabel(item.status)}
+                            </span>
+                          </div>
+
+                        </div>
+
+                        {/* IMPORTANT DATES */}
+
+                        <div className="mt-5 grid gap-4 sm:grid-cols-2">
 
                           <div>
                             <p className="flex items-center gap-2 text-xs font-semibold text-gray-400">
@@ -751,14 +902,16 @@ export default function AdminRegistrationsPage() {
                             </p>
 
                             <p className="mt-1 text-sm font-semibold text-gray-700">
-                              {formatDate(item.paid_at)}
+                              {formatDate(
+                                paidPayment?.paid_at || item.paid_at
+                              )}
                             </p>
                           </div>
 
                           <div>
                             <p className="flex items-center gap-2 text-xs font-semibold text-gray-400">
                               <Mail size={14} />
-                              Invitation Sent
+                              Activation Invitation Sent
                             </p>
 
                             <p className="mt-1 text-sm font-semibold text-gray-700">
@@ -779,20 +932,31 @@ export default function AdminRegistrationsPage() {
 
                         </div>
 
-                        {/* PAYMENT REFERENCE */}
+                        {/* PAYMENT DETAILS */}
 
                         {latestPayment && (
                           <div className="mt-5 rounded-xl border border-gray-200 p-4">
 
                             <p className="text-xs font-bold uppercase tracking-wider text-gray-400">
-                              Latest Payment Reference
+                              Latest Payment Transaction
                             </p>
 
-                            <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
 
-                              <p className="break-all text-sm font-semibold text-gray-800">
-                                {latestPayment.reference}
-                              </p>
+                              <div className="min-w-0">
+
+                                <p className="break-all text-sm font-semibold text-gray-800">
+                                  {latestPayment.reference}
+                                </p>
+
+                                <p className="mt-1 text-sm text-gray-500">
+                                  {formatMoney(
+                                    latestPayment.amount_kobo,
+                                    latestPayment.currency
+                                  )}
+                                </p>
+
+                              </div>
 
                               <button
                                 type="button"
@@ -801,15 +965,13 @@ export default function AdminRegistrationsPage() {
                                     latestPayment.reference
                                   )
                                 }
-                                className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold text-[#082C8B]"
+                                className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-xs font-bold text-[#082C8B] hover:bg-gray-50"
                               >
-
                                 <Copy size={14} />
 
                                 {copiedReference === latestPayment.reference
                                   ? "Copied"
-                                  : "Copy"}
-
+                                  : "Copy Reference"}
                               </button>
 
                             </div>
@@ -825,14 +987,12 @@ export default function AdminRegistrationsPage() {
                                       : "bg-amber-100 text-amber-700"
                                 }`}
                               >
-                                {latestPayment.status.toUpperCase()}
+                                {statusLabel(latestPayment.status)}
                               </span>
 
                               <span className="text-gray-500">
-                                {formatMoney(
-                                  latestPayment.amount_kobo,
-                                  latestPayment.currency
-                                )}
+                                Transaction Date:{" "}
+                                {formatDate(latestPayment.created_at)}
                               </span>
 
                             </div>
@@ -840,7 +1000,13 @@ export default function AdminRegistrationsPage() {
                           </div>
                         )}
 
-                        {/* ERRORS */}
+                        {!latestPayment && (
+                          <div className="mt-5 rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-500">
+                            No payment transaction has been recorded yet.
+                          </div>
+                        )}
+
+                        {/* PROCESSING ERROR */}
 
                         {item.last_error && (
                           <div className="mt-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4">
@@ -852,7 +1018,7 @@ export default function AdminRegistrationsPage() {
 
                             <div>
                               <p className="text-xs font-bold uppercase text-red-700">
-                                Processing Notice
+                                Account Processing Notice
                               </p>
 
                               <p className="mt-1 break-words text-sm leading-6 text-red-700">
@@ -865,17 +1031,33 @@ export default function AdminRegistrationsPage() {
 
                       </div>
 
-                      {/* ACTIONS */}
+                      {/* RIGHT SIDE ACTIONS */}
 
                       <div className="flex shrink-0 flex-col gap-3 lg:w-52">
 
-                        <span
-                          className={`inline-flex items-center justify-center rounded-full px-4 py-2 text-xs font-bold ${statusStyle(item.status)}`}
-                        >
-                          {statusLabel(item.status)}
-                        </span>
+                        <div className="rounded-xl border border-gray-100 bg-gray-50 p-4">
 
-                        {["activation_pending", "invitation_sent", "processing", "paid"].includes(item.status) && (
+                          <p className="text-xs font-bold uppercase text-gray-400">
+                            Payment
+                          </p>
+
+                          <p className={`mt-2 text-sm font-extrabold ${
+                            paid ? "text-green-700" : "text-gray-600"
+                          }`}>
+                            {paid ? "Successfully Paid" : "Awaiting Payment"}
+                          </p>
+
+                          <p className="mt-3 text-xs font-bold uppercase text-gray-400">
+                            Account
+                          </p>
+
+                          <p className="mt-2 text-sm font-bold text-[#082C8B]">
+                            {statusLabel(item.status)}
+                          </p>
+
+                        </div>
+
+                        {paid && item.status !== "active" && (
                           <button
                             type="button"
                             onClick={() =>
@@ -891,14 +1073,12 @@ export default function AdminRegistrationsPage() {
                                   size={17}
                                   className="animate-spin"
                                 />
-
                                 Sending...
                               </>
                             ) : (
                               <>
                                 <Send size={17} />
-
-                                {item.status === "invitation_sent" ? "Send New Activation Link" : "Resend Invitation"}
+                                Resend Activation Link
                               </>
                             )}
 
@@ -909,7 +1089,7 @@ export default function AdminRegistrationsPage() {
                           <div className="rounded-xl bg-green-50 p-4 text-center">
 
                             <CheckCircle2
-                              size={24}
+                              size={25}
                               className="mx-auto mb-2 text-green-600"
                             />
 
@@ -933,13 +1113,13 @@ export default function AdminRegistrationsPage() {
                             </p>
 
                             <p className="mt-1 text-xs text-gray-500">
-                              Waiting for the student to create a password.
+                              Waiting for password creation.
                             </p>
 
                           </div>
                         )}
 
-                        {item.status === "pending_payment" && (
+                        {item.status === "pending_payment" && !paid && (
                           <div className="rounded-xl bg-gray-50 p-4 text-center">
 
                             <Clock
@@ -952,6 +1132,37 @@ export default function AdminRegistrationsPage() {
                             </p>
 
                           </div>
+                        )}
+
+                        {paid && item.status === "activation_pending" && (
+                          <div className="rounded-xl bg-amber-50 p-4 text-center">
+
+                            <AlertCircle
+                              size={23}
+                              className="mx-auto mb-2 text-amber-600"
+                            />
+
+                            <p className="text-sm font-bold text-amber-800">
+                              Payment Confirmed
+                            </p>
+
+                            <p className="mt-1 text-xs text-amber-700">
+                              Account activation requires attention.
+                            </p>
+
+                          </div>
+                        )}
+
+                        {whatsappUrl && (
+                          <a
+                            href={whatsappUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-bold text-green-700 hover:bg-green-100"
+                          >
+                            <MessageCircle size={17} />
+                            Contact Student
+                          </a>
                         )}
 
                       </div>
@@ -968,12 +1179,10 @@ export default function AdminRegistrationsPage() {
 
           {/* RECORD COUNT */}
 
-          {!loading && registrations.length > 0 && (
+          {!loading && (
             <div className="mt-6 border-t border-gray-100 pt-5 text-xs text-gray-500">
-
-              Showing {filteredRegistrations.length} of{" "}
-              {registrations.length} registrations.
-
+              Showing {filteredRegistrations.length.toLocaleString("en-NG")} of{" "}
+              {registrations.length.toLocaleString("en-NG")} registrations.
             </div>
           )}
 

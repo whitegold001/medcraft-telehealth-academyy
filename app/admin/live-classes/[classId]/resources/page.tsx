@@ -46,7 +46,11 @@ type ApiResponse = {
   error?: string;
   message?: string;
   resources?: Resource[];
-  liveClass?: { id: string; title: string; status: string };
+  liveClass?: {
+    id: string;
+    title: string;
+    status: string;
+  };
   notificationCount?: number;
   notificationWarning?: string | null;
 };
@@ -59,6 +63,7 @@ type FolderResponse = {
 };
 
 const BUCKET = "class-resources";
+const MAX_FILE_SIZE = 1024 * 1024 * 1024;
 
 function LoadingFallback() {
   return (
@@ -72,6 +77,30 @@ function LoadingFallback() {
       </div>
     </div>
   );
+}
+
+function getFileMimeType(file: File, type: ResourceType): string {
+  const extension = file.name.split(".").pop()?.toLowerCase();
+
+  if (type === "pdf") {
+    return "application/pdf";
+  }
+
+  if (extension === "mp4") return "video/mp4";
+  if (extension === "webm") return "video/webm";
+  if (extension === "mov") return "video/quicktime";
+
+  return file.type;
+}
+
+function isAllowedFile(file: File, type: ResourceType): boolean {
+  const extension = file.name.split(".").pop()?.toLowerCase();
+
+  if (type === "pdf") {
+    return extension === "pdf";
+  }
+
+  return ["mp4", "webm", "mov"].includes(extension || "");
 }
 
 export default function AdminClassResourcesPage() {
@@ -117,28 +146,38 @@ function LiveClassResourcesContent() {
     resourceType === "recording" ? "recordings" : "pdfs";
 
   const formatSize = (bytes: number) => {
-    if (!bytes) return "Unknown size";
+    if (!bytes || !Number.isFinite(bytes)) {
+      return "Unknown size";
+    }
 
     if (bytes < 1024 * 1024) {
-      return `${(bytes / 1024).toFixed(0)} KB`;
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
     }
 
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
-  const formatDate = (value: string) =>
-    new Date(value).toLocaleDateString("en-NG", {
+  const formatDate = (value: string) => {
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+      return "Unknown date";
+    }
+
+    return date.toLocaleDateString("en-NG", {
       day: "numeric",
       month: "short",
       year: "numeric",
     });
+  };
 
   const getSession = useCallback(async () => {
-    const { data, error } = await supabase.auth.getSession();
+    const { data, error: sessionError } =
+      await supabase.auth.getSession();
 
-    if (error || !data.session?.access_token) {
+    if (sessionError || !data.session?.access_token) {
       router.replace("/login");
-      throw new Error("Please sign in again.");
+      throw new Error("Your session has expired. Please sign in again.");
     }
 
     return data.session;
@@ -164,10 +203,16 @@ function LiveClassResourcesContent() {
         }
       );
 
-      const result = await response.json().catch(() => ({}));
+      const result: ApiResponse = await response
+        .json()
+        .catch(() => ({}));
 
       if (!response.ok || !result.success) {
-        throw new Error(result.error || "Request failed.");
+        throw new Error(
+          result.error ||
+            result.message ||
+            `Resource request failed (${response.status}).`
+        );
       }
 
       return result;
@@ -196,10 +241,16 @@ function LiveClassResourcesContent() {
         }
       );
 
-      const result = await response.json().catch(() => ({}));
+      const result: FolderResponse = await response
+        .json()
+        .catch(() => ({}));
 
       if (!response.ok || !result.success) {
-        throw new Error(result.error || "Folder request failed.");
+        throw new Error(
+          result.error ||
+            result.message ||
+            `Folder request failed (${response.status}).`
+        );
       }
 
       return result;
@@ -208,7 +259,11 @@ function LiveClassResourcesContent() {
   );
 
   const loadResources = useCallback(async () => {
-    if (!classId) return;
+    if (!classId) {
+      setLoading(false);
+      setError("The live class ID is missing.");
+      return;
+    }
 
     setLoading(true);
     setError("");
@@ -217,7 +272,9 @@ function LiveClassResourcesContent() {
       const session = await getSession();
 
       const response = await fetch(
-        `/api/admin/live-class-resources?classId=${encodeURIComponent(classId)}`,
+        `/api/admin/live-class-resources?classId=${encodeURIComponent(
+          classId
+        )}`,
         {
           headers: {
             Authorization: `Bearer ${session.access_token}`,
@@ -226,10 +283,14 @@ function LiveClassResourcesContent() {
         }
       );
 
-      const result: ApiResponse = await response.json();
+      const result: ApiResponse = await response
+        .json()
+        .catch(() => ({}));
 
       if (!response.ok || !result.success) {
-        throw new Error(result.error || "Unable to load resources.");
+        throw new Error(
+          result.error || "Unable to load class resources."
+        );
       }
 
       setResources(result.resources || []);
@@ -257,7 +318,26 @@ function LiveClassResourcesContent() {
     void loadResources();
   }, [loadResources]);
 
-  async function createFolder(e: React.FormEvent<HTMLFormElement>) {
+  function changeResourceType(nextType: ResourceType) {
+    setResourceType(nextType);
+    setFolderType(nextType === "recording" ? "recordings" : "pdfs");
+    setSelectedFolder("");
+    setFile(null);
+    setError("");
+    setSuccess("");
+
+    const input = document.getElementById(
+      "resource-file"
+    ) as HTMLInputElement | null;
+
+    if (input) {
+      input.value = "";
+    }
+  }
+
+  async function createFolder(
+    e: React.FormEvent<HTMLFormElement>
+  ) {
     e.preventDefault();
 
     const name = newFolderName.trim();
@@ -342,7 +422,9 @@ function LiveClassResourcesContent() {
     }
   }
 
-  async function uploadResource(e: React.FormEvent<HTMLFormElement>) {
+  async function uploadResource(
+    e: React.FormEvent<HTMLFormElement>
+  ) {
     e.preventDefault();
 
     setError("");
@@ -358,51 +440,64 @@ function LiveClassResourcesContent() {
       return;
     }
 
-    if (
-      resourceType === "pdf" &&
-      file.type !== "application/pdf"
-    ) {
-      setError("Please select a PDF file.");
+    if (!isAllowedFile(file, resourceType)) {
+      setError(
+        resourceType === "pdf"
+          ? "Please select a PDF file."
+          : "Select an MP4, WebM or MOV recording."
+      );
       return;
     }
+
+    if (file.size <= 0) {
+      setError("The selected file is empty.");
+      return;
+    }
+
+    if (file.size > MAX_FILE_SIZE) {
+      setError("Files cannot exceed 1 GB.");
+      return;
+    }
+
+    const mimeType = getFileMimeType(file, resourceType);
 
     if (
       resourceType === "recording" &&
-      !["video/mp4", "video/webm", "video/quicktime"].includes(file.type)
+      !["video/mp4", "video/webm", "video/quicktime"].includes(
+        mimeType
+      )
     ) {
-      setError("Select an MP4, WebM or MOV recording.");
-      return;
-    }
-
-    if (file.size > 1024 * 1024 * 1024) {
-      setError("Files cannot exceed 1 GB.");
+      setError("The selected recording format is not supported.");
       return;
     }
 
     setUploading(true);
 
     let storagePath = "";
+    let storageUploadCompleted = false;
 
     try {
       const session = await getSession();
 
-      const safeName = file.name
-        .split(/[\\/]/)
-        .pop()!
-        .replace(/[^a-zA-Z0-9._-]+/g, "-")
-        .slice(0, 180);
+      const safeName =
+        file.name
+          .split(/[\\/]/)
+          .pop()
+          ?.replace(/[^a-zA-Z0-9._-]+/g, "-")
+          .slice(0, 180) || "uploaded-file";
 
       const folderPrefix = selectedFolder
         ? `${selectedFolder.replace(/^\/+|\/+$/g, "")}/`
         : "";
 
       storagePath =
-        `${classId}/${folderCategory}/${folderPrefix}${crypto.randomUUID()}-${safeName}`;
+        `${classId}/${folderCategory}/${folderPrefix}` +
+        `${crypto.randomUUID()}-${safeName}`;
 
       const { error: uploadError } = await supabase.storage
         .from(BUCKET)
         .upload(storagePath, file, {
-          contentType: file.type,
+          contentType: mimeType,
           upsert: false,
           cacheControl: "3600",
         });
@@ -413,61 +508,78 @@ function LiveClassResourcesContent() {
         );
       }
 
-      try {
-        const response = await fetch(
-          "/api/admin/live-class-resources",
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${session.access_token}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              classId,
-              title: title.trim(),
-              description: description.trim(),
-              resourceType,
-              storagePath,
-              originalFileName: file.name,
-              mimeType: file.type,
-              fileSizeBytes: file.size,
-            }),
-          }
-        );
+      storageUploadCompleted = true;
 
-        const result: ApiResponse = await response.json();
-
-        if (!response.ok || !result.success) {
-          throw new Error(
-            result.error || "Unable to save resource."
-          );
+      const response = await fetch(
+        "/api/admin/live-class-resources",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            classId,
+            title: title.trim(),
+            description: description.trim(),
+            resourceType,
+            storagePath,
+            originalFileName: file.name,
+            mimeType,
+            fileSizeBytes: file.size,
+          }),
         }
+      );
 
-        setSuccess(
-          result.notificationWarning
-            ? `File uploaded. ${result.notificationWarning}`
-            : `Resource published successfully. ${result.notificationCount || 0} student(s) notified.`
+      const result: ApiResponse = await response
+        .json()
+        .catch(() => ({}));
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.error ||
+            result.message ||
+            "Unable to save the uploaded resource."
         );
+      }
 
-        setTitle("");
-        setDescription("");
-        setFile(null);
+      storageUploadCompleted = false;
 
-        const input = document.getElementById(
-          "resource-file"
-        ) as HTMLInputElement | null;
+      setSuccess(
+        result.notificationWarning
+          ? `File uploaded and published. ${result.notificationWarning}`
+          : `Resource published successfully. ${
+              result.notificationCount || 0
+            } student(s) notified.`
+      );
 
-        if (input) input.value = "";
+      setTitle("");
+      setDescription("");
+      setFile(null);
 
-        await loadResources();
-      } catch (saveError) {
-        await supabase.storage
+      const input = document.getElementById(
+        "resource-file"
+      ) as HTMLInputElement | null;
+
+      if (input) {
+        input.value = "";
+      }
+
+      await loadResources();
+    } catch (err) {
+      if (storageUploadCompleted && storagePath) {
+        const { error: cleanupError } = await supabase.storage
           .from(BUCKET)
           .remove([storagePath]);
 
-        throw saveError;
+        if (cleanupError) {
+          console.error(
+            "Unable to clean up failed resource upload:",
+            cleanupError.message
+          );
+        }
       }
-    } catch (err) {
+
       setError(
         err instanceof Error
           ? err.message
@@ -507,13 +619,11 @@ function LiveClassResourcesContent() {
   }
 
   async function deleteResource(resource: Resource) {
-    if (
-      !window.confirm(
-        `Permanently delete "${resource.title}" and its stored file?`
-      )
-    ) {
-      return;
-    }
+    const confirmed = window.confirm(
+      `Permanently delete "${resource.title}" and its stored file?`
+    );
+
+    if (!confirmed) return;
 
     setBusyId(resource.id);
     setError("");
@@ -550,7 +660,9 @@ function LiveClassResourcesContent() {
   );
 
   const visibleResources = resources.filter((item) => {
-    if (item.resource_type !== resourceType) return false;
+    if (item.resource_type !== resourceType) {
+      return false;
+    }
 
     const pathParts = item.storage_path.split("/");
     const resourceFolder = pathParts.slice(2, -1).join("/");
@@ -567,7 +679,6 @@ function LiveClassResourcesContent() {
   return (
     <main className="min-h-screen bg-[#F7FAFC] px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
-
         <Link
           href="/admin/live-classes"
           className="mb-6 inline-flex items-center gap-2 text-sm font-bold text-[#082C8B]"
@@ -585,7 +696,7 @@ function LiveClassResourcesContent() {
               </div>
 
               <h1 className="text-3xl font-extrabold">
-                Class Materials & Resources
+                Class Materials &amp; Resources
               </h1>
 
               <p className="mt-3 text-sm text-blue-100">
@@ -598,6 +709,7 @@ function LiveClassResourcesContent() {
             </div>
 
             <button
+              type="button"
               onClick={() => void loadResources()}
               disabled={loading}
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/30 px-5 py-3 text-sm font-bold hover:bg-white/10 disabled:opacity-50"
@@ -613,14 +725,14 @@ function LiveClassResourcesContent() {
 
         {error && (
           <div className="mb-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            <AlertCircle size={19} />
+            <AlertCircle size={19} className="shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
         {success && (
           <div className="mb-5 flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
-            <CheckCircle2 size={19} />
+            <CheckCircle2 size={19} className="shrink-0" />
             <span>{success}</span>
           </div>
         )}
@@ -651,7 +763,10 @@ function LiveClassResourcesContent() {
                 <p className="text-sm text-slate-500">
                   {item.label}
                 </p>
-                <item.icon className="text-[#12B6AE]" size={23} />
+                <item.icon
+                  className="text-[#12B6AE]"
+                  size={23}
+                />
               </div>
 
               <p className="mt-3 text-3xl font-extrabold text-[#082C8B]">
@@ -677,7 +792,7 @@ function LiveClassResourcesContent() {
 
             <button
               type="button"
-              onClick={() => setShowFolderForm(!showFolderForm)}
+              onClick={() => setShowFolderForm((current) => !current)}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#082C8B] px-5 py-3 text-sm font-bold text-white hover:bg-[#12B6AE]"
             >
               <FolderPlus size={18} />
@@ -686,16 +801,35 @@ function LiveClassResourcesContent() {
           </div>
 
           <div className="mt-6">
-            <label className="mb-2 block text-sm font-bold">
+            <label
+              htmlFor="folder-category"
+              className="mb-2 block text-sm font-bold"
+            >
               Folder category
             </label>
 
             <select
+              id="folder-category"
               value={folderType}
               onChange={(e) => {
-                setFolderType(e.target.value as FolderType);
+                const nextFolderType = e.target.value as FolderType;
+
+                setFolderType(nextFolderType);
+                setResourceType(
+                  nextFolderType === "recordings"
+                    ? "recording"
+                    : "pdf"
+                );
                 setSelectedFolder("");
+                setFile(null);
+                setError("");
                 setSuccess("");
+
+                const input = document.getElementById(
+                  "resource-file"
+                ) as HTMLInputElement | null;
+
+                if (input) input.value = "";
               }}
               className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm md:max-w-sm"
             >
@@ -763,7 +897,11 @@ function LiveClassResourcesContent() {
             {folders.map((folder) => (
               <div
                 key={folder}
-                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-4"
+                className={`flex items-center justify-between gap-3 rounded-xl border p-4 ${
+                  selectedFolder === folder
+                    ? "border-[#12B6AE] bg-teal-50"
+                    : "border-slate-200"
+                }`}
               >
                 <button
                   type="button"
@@ -814,11 +952,15 @@ function LiveClassResourcesContent() {
           <form onSubmit={uploadResource} className="space-y-5">
             <div className="grid gap-5 md:grid-cols-2">
               <div>
-                <label className="mb-2 block text-sm font-bold">
+                <label
+                  htmlFor="resource-title"
+                  className="mb-2 block text-sm font-bold"
+                >
                   Resource Title
                 </label>
 
                 <input
+                  id="resource-title"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   maxLength={180}
@@ -829,22 +971,19 @@ function LiveClassResourcesContent() {
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-bold">
+                <label
+                  htmlFor="resource-type"
+                  className="mb-2 block text-sm font-bold"
+                >
                   Resource Type
                 </label>
 
                 <select
+                  id="resource-type"
                   value={resourceType}
-                  onChange={(e) => {
-                    const nextType = e.target.value as ResourceType;
-
-                    setResourceType(nextType);
-                    setSelectedFolder("");
-                    setFile(null);
-                    setFolderType(
-                      nextType === "recording" ? "recordings" : "pdfs"
-                    );
-                  }}
+                  onChange={(e) =>
+                    changeResourceType(e.target.value as ResourceType)
+                  }
                   className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm"
                 >
                   <option value="pdf">PDF Material</option>
@@ -854,11 +993,15 @@ function LiveClassResourcesContent() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-bold">
+              <label
+                htmlFor="upload-destination"
+                className="mb-2 block text-sm font-bold"
+              >
                 Upload destination
               </label>
 
               <select
+                id="upload-destination"
                 value={selectedFolder}
                 onChange={(e) => setSelectedFolder(e.target.value)}
                 className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm"
@@ -874,11 +1017,15 @@ function LiveClassResourcesContent() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-bold">
+              <label
+                htmlFor="resource-description"
+                className="mb-2 block text-sm font-bold"
+              >
                 Description (Optional)
               </label>
 
               <textarea
+                id="resource-description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={3}
@@ -888,7 +1035,10 @@ function LiveClassResourcesContent() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-bold">
+              <label
+                htmlFor="resource-file"
+                className="mb-2 block text-sm font-bold"
+              >
                 Select File
               </label>
 
@@ -909,21 +1059,26 @@ function LiveClassResourcesContent() {
 
               <p className="mt-2 text-xs text-slate-500">
                 {resourceType === "pdf"
-                  ? "PDF files only."
-                  : "MP4, WebM or MOV. Maximum 1 GB."}
+                  ? "PDF files only. Maximum 1 GB."
+                  : "MP4, WebM or MOV recordings. Maximum 1 GB."}
               </p>
             </div>
 
             {file && (
               <div className="rounded-xl bg-blue-50 p-4 text-sm text-[#082C8B]">
-                Selected: {file.name} ({formatSize(file.size)})
+                <p className="break-all font-semibold">
+                  Selected: {file.name}
+                </p>
+                <p className="mt-1">
+                  File size: {formatSize(file.size)}
+                </p>
               </div>
             )}
 
             <button
               type="submit"
               disabled={uploading}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#082C8B] px-6 py-4 text-sm font-extrabold text-white hover:bg-[#12B6AE] disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#082C8B] px-6 py-4 text-sm font-extrabold text-white hover:bg-[#12B6AE] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {uploading ? (
                 <Loader2 size={19} className="animate-spin" />
@@ -950,17 +1105,11 @@ function LiveClassResourcesContent() {
             </h2>
 
             <select
+              aria-label="Resource list type"
               value={resourceType}
-              onChange={(e) => {
-                const nextType = e.target.value as ResourceType;
-
-                setResourceType(nextType);
-                setSelectedFolder("");
-                setFile(null);
-                setFolderType(
-                  nextType === "recording" ? "recordings" : "pdfs"
-                );
-              }}
+              onChange={(e) =>
+                changeResourceType(e.target.value as ResourceType)
+              }
               className="rounded-lg border px-3 py-2 text-sm"
             >
               <option value="pdf">PDF Materials</option>

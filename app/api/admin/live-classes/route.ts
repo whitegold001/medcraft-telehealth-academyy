@@ -25,27 +25,36 @@ function createAdminClient() {
   });
 }
 
-function normalizeStatus(value: unknown): string {
-  const status = String(value || "").toLowerCase().trim();
+function normalizeStatus(item: any): string {
+  const status = String(item?.status || "").toLowerCase().trim();
 
-  if (status === "live" || status === "in_progress") {
-    return "live";
+  if (["cancelled", "canceled"].includes(status)) {
+    return "cancelled";
   }
 
   if (
-    status === "completed" ||
-    status === "ended" ||
-    status === "finished"
+    ["completed", "ended", "finished"].includes(status) ||
+    item?.live_ended_at
   ) {
     return "completed";
   }
 
-  if (status === "cancelled" || status === "canceled") {
-    return "cancelled";
+  const startedAt = item?.live_started_at
+    ? new Date(item.live_started_at).getTime()
+    : NaN;
+
+  if (
+    status === "live" &&
+    Number.isFinite(startedAt) &&
+    startedAt <= Date.now() &&
+    !item?.live_ended_at
+  ) {
+    return "live";
   }
 
   return "scheduled";
 }
+
 
 async function authorizeAdmin() {
   const supabase = await createClient();
@@ -59,35 +68,47 @@ async function authorizeAdmin() {
     return {
       authorized: false as const,
       response: NextResponse.json(
-        { success: false, error: "Administrator login is required." },
+        {
+          success: false,
+          error: "Administrator login is required.",
+        },
         { status: 401 }
       ),
     };
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("id, role")
-    .eq("id", user.id)
-    .maybeSingle();
+  const { data: profile, error: profileError } =
+    await supabase
+      .from("profiles")
+      .select("id, role")
+      .eq("id", user.id)
+      .maybeSingle();
 
   if (profileError || !profile) {
     return {
       authorized: false as const,
       response: NextResponse.json(
-        { success: false, error: "Administrator profile could not be verified." },
+        {
+          success: false,
+          error: "Administrator profile could not be verified.",
+        },
         { status: 403 }
       ),
     };
   }
 
-  const role = String(profile.role || "").toLowerCase().trim();
+  const role = String(profile.role || "")
+    .toLowerCase()
+    .trim();
 
   if (!["admin", "super_admin"].includes(role)) {
     return {
       authorized: false as const,
       response: NextResponse.json(
-        { success: false, error: "Administrator permissions are required." },
+        {
+          success: false,
+          error: "Administrator permissions are required.",
+        },
         { status: 403 }
       ),
     };
@@ -141,7 +162,7 @@ export async function GET() {
 
     const normalizedClasses = (liveClasses || []).map((item: any) => ({
       ...item,
-      status: normalizeStatus(item.status),
+     status: normalizeStatus(item),
       start_time: item.start_time || item.scheduled_at,
       duration_minutes: item.duration_minutes || 120,
       timezone: item.timezone || "Africa/Lagos",

@@ -1,4 +1,4 @@
-
+﻿
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -22,17 +22,30 @@ import { createClient } from "@/lib/supabase/client";
 
 type Resource = {
   id: string;
-  live_class_id: string;
-  class_title: string;
+  live_class_id?: string;
+  class_title?: string | null;
+  live_class_title?: string | null;
+
   title: string;
+  name?: string;
   description: string | null;
-  resource_type: "recording" | "pdf" | "slides";
-  original_file_name: string;
-  mime_type: string;
+
+  resource_type: "recording" | "pdf" | "slides" | "document";
+
+  original_file_name?: string | null;
+  mime_type?: string | null;
+  file_type?: string | null;
+
   file_size_bytes: number;
   created_at: string;
-  signed_url: string;
-  download_url: string;
+
+  signed_url: string | null;
+  playback_url?: string | null;
+  download_url: string | null;
+
+  resource_provider?: string;
+  is_video?: boolean;
+  video_status?: string;
 };
 
 type ApiResponse = {
@@ -63,6 +76,16 @@ function formatDate(value: string) {
     month: "long",
     year: "numeric",
   });
+}
+
+function isVideoResource(resource: Resource): boolean {
+  return (
+    resource.is_video === true ||
+    resource.resource_type === "recording" ||
+    (resource.mime_type || resource.file_type || "")
+      .toLowerCase()
+      .startsWith("video/")
+  );
 }
 
 export default function StudentClassResourcesPage() {
@@ -141,8 +164,12 @@ export default function StudentClassResourcesPage() {
       const matchesSearch =
         !term ||
         resource.title.toLowerCase().includes(term) ||
-        resource.class_title.toLowerCase().includes(term) ||
-        resource.original_file_name.toLowerCase().includes(term);
+        (resource.class_title || resource.live_class_title || "")
+          .toLowerCase()
+          .includes(term) ||
+        (resource.original_file_name || resource.name || "")
+          .toLowerCase()
+          .includes(term);
 
       return matchesType && matchesSearch;
     });
@@ -361,14 +388,33 @@ export default function StudentClassResourcesPage() {
                           {resource.description}
                         </p>
                       )}
-
+{isVideoResource(resource) && (
+  <div className="mt-4 w-full max-w-2xl overflow-hidden rounded-xl bg-black">
+    {resource.signed_url || resource.playback_url ? (
+      <video
+        controls
+        playsInline
+        preload="metadata"
+        src={resource.playback_url || resource.signed_url || undefined}
+        className="aspect-video w-full rounded-xl bg-black"
+        aria-label={resource.title}
+      >
+        Your browser does not support video playback.
+      </video>
+    ) : (
+      <div className="p-6 text-center text-sm text-white">
+        Video playback is currently unavailable.
+      </div>
+    )}
+  </div>
+)}
                       <p className="mt-2 break-all text-xs text-slate-400">
                         {resource.original_file_name}
                       </p>
 
                       <p className="mt-1 text-xs text-slate-400">
                         {formatSize(resource.file_size_bytes)}
-                        {" · "}
+                        {" Â· "}
                         {formatDate(resource.created_at)}
                       </p>
                     </div>
@@ -376,7 +422,7 @@ export default function StudentClassResourcesPage() {
 
                   <div className="flex shrink-0 flex-wrap gap-2">
                     <a
-                      href={resource.signed_url}
+                  href={resource.signed_url || resource.playback_url || "#"}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-2 rounded-lg border border-[#082C8B] px-4 py-2.5 text-xs font-bold text-[#082C8B] hover:bg-blue-50"
@@ -386,7 +432,12 @@ export default function StudentClassResourcesPage() {
                     </a>
 
                     <a
-                      href={resource.download_url || resource.signed_url}
+                    href={
+  resource.download_url ||
+  resource.signed_url ||
+  resource.playback_url ||
+  "#"
+}
                       target="_blank"
                       rel="noopener noreferrer"
                       download
@@ -403,7 +454,7 @@ export default function StudentClassResourcesPage() {
         </section>
 
         <p className="mt-6 text-center text-xs text-slate-400">
-          MedCraft Telehealth Academy · Bridging Skills to Virtual Healthcare
+          MedCraft Telehealth Academy Â· Bridging Skills to Virtual Healthcare
         </p>
       </div>
     </main>

@@ -98,7 +98,9 @@ export default function CohortsPage() {
       capacity: Number(form.capacity) || 30,
       instructor_name: form.instructor_name.trim() || null,
       description: form.description.trim() || null,
-      status: form.status,
+    status: ["upcoming", "active", "completed"].includes(form.status)
+  ? form.status
+  : "upcoming",
       updated_at: new Date().toISOString(),
     };
 
@@ -220,7 +222,7 @@ export default function CohortsPage() {
           <div style={cardStyle}>
             <p style={{ color: "#64748B", fontSize: "13px", margin: 0 }}>Ongoing</p>
             <h2 style={{ color: "#D97706", fontSize: "28px", margin: "8px 0 0" }}>
-              {cohorts.filter((item) => item.status === "ongoing").length}
+   {cohorts.filter((item) => item.status === "active").length}
             </h2>
           </div>
 
@@ -312,17 +314,16 @@ export default function CohortsPage() {
               </div>
 
               <div>
-                <label style={labelStyle}>Cohort Status</label>
-                <select
-                  style={inputStyle}
-                  value={form.status}
-                  onChange={(e) => updateForm("status", e.target.value)}
-                >
-                  <option value="upcoming">Upcoming</option>
-                  <option value="ongoing">Ongoing</option>
-                  <option value="completed">Completed</option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
+             <label style={labelStyle}>Cohort Status</label>
+<select
+  style={inputStyle}
+  value={form.status}
+  onChange={(e) => updateForm("status", e.target.value)}
+>
+  <option value="upcoming">Upcoming</option>
+  <option value="active">Active / Ongoing</option>
+  <option value="completed">Completed</option>
+</select>
               </div>
             </div>
 

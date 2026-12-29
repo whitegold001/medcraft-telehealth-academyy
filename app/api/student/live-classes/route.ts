@@ -2,13 +2,6 @@
 import { NextResponse, connection } from "next/server";
 import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
 
-// =====================================================
-// MEDCRAFT STUDENT LIVE CLASSES
-// Only an actual Zoom-started meeting can appear as LIVE.
-// Only paid, active cohort students can access class links.
-// Never expose the administrator start_url.
-// =====================================================
-
 function getAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -29,44 +22,40 @@ function normalize(value: unknown): string {
   return String(value ?? "").trim().toLowerCase();
 }
 
-function isEligible(
-  paymentStatus: unknown,
-  enrollmentStatus: unknown
-) {
+function isEligible(payment: unknown, enrollment: unknown) {
   return (
-    normalize(paymentStatus) === "paid" &&
-    normalize(enrollmentStatus) === "active"
+    normalize(payment) === "paid" &&
+    normalize(enrollment) === "active"
   );
 }
-
-// A class is live only when:
-// 1. The database status is exactly "live".
-// 2. Zoom has supplied a live_started_at timestamp.
-// 3. The meeting has not been ended.
 
 function getClassStatus(item: any): string {
   const status = normalize(item.status);
 
+  if (["cancelled", "canceled"].includes(status)) {
+    return "cancelled";
+  }
+
   if (
-    status === "completed" ||
-    status === "ended" ||
-    status === "finished" ||
+    ["completed", "ended", "finished"].includes(status) ||
     item.live_ended_at
   ) {
     return "completed";
   }
 
-  if (
-    status === "cancelled" ||
-    status === "canceled"
-  ) {
-    return "cancelled";
-  }
+  const started = item.live_started_at
+    ? new Date(item.live_started_at).getTime()
+    : NaN;
+
+  const ended = item.live_ended_at
+    ? new Date(item.live_ended_at).getTime()
+    : NaN;
 
   if (
     status === "live" &&
-    item.live_started_at &&
-    !item.live_ended_at
+    Number.isFinite(started) &&
+    started <= Date.now() &&
+    !Number.isFinite(ended)
   ) {
     return "live";
   }
@@ -74,26 +63,16 @@ function getClassStatus(item: any): string {
   return "scheduled";
 }
 
-// =====================================================
-// GET STUDENT LIVE CLASSES
-// =====================================================
-
 export async function GET(request: Request) {
   await connection();
 
   try {
-    // 1. Authenticate student.
-
     const authorization = request.headers.get("authorization");
-    const tokenMatch = authorization?.match(/^Bearer\s+(.+)$/i);
-    const token = tokenMatch?.[1];
+    const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
 
     if (!token) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Student login is required.",
-        },
+        { success: false, error: "Student login is required." },
         { status: 401 }
       );
     }
@@ -107,73 +86,38 @@ export async function GET(request: Request) {
 
     if (authError || !user) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Your session has expired.",
-        },
+        { success: false, error: "Your session has expired." },
         { status: 401 }
       );
     }
 
-    // 2. Load student profile.
-
-    const {
-      data: profile,
-      error: profileError,
-    } = await admin
+    const { data: profile, error: profileError } = await admin
       .from("profiles")
-      .select(`
-        id,
-        role,
-        cohort_id,
-        payment_status,
-        enrollment_status
-      `)
+      .select("id, role, cohort_id, payment_status, enrollment_status")
       .eq("id", user.id)
       .maybeSingle();
 
-    if (profileError) {
-      throw new Error(profileError.message);
-    }
+    if (profileError) throw profileError;
 
     if (!profile || normalize(profile.role) !== "student") {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Student portal access is required.",
-        },
+        { success: false, error: "Student portal access is required." },
         { status: 403 }
       );
     }
 
-    // 3. Retrieve course enrolments.
-
-    const {
-      data: enrollments,
-      error: enrollmentError,
-    } = await admin
+    const { data: enrollments, error: enrollmentError } = await admin
       .from("course_enrollments")
-      .select(`
-        cohort_id,
-        payment_status,
-        enrollment_status
-      `)
+      .select("cohort_id, payment_status, enrollment_status")
       .eq("student_id", user.id);
 
-    if (enrollmentError) {
-      throw new Error(enrollmentError.message);
-    }
-
-    // 4. Determine eligible cohorts.
+    if (enrollmentError) throw enrollmentError;
 
     const cohortIds = new Set<string>();
 
     if (
       profile.cohort_id &&
-      isEligible(
-        profile.payment_status,
-        profile.enrollment_status
-      )
+      isEligible(profile.payment_status, profile.enrollment_status)
     ) {
       cohortIds.add(String(profile.cohort_id));
     }
@@ -190,7 +134,7 @@ export async function GET(request: Request) {
       }
     }
 
-    if (cohortIds.size === 0) {
+    if (!cohortIds.size) {
       return NextResponse.json(
         {
           success: true,
@@ -207,13 +151,7 @@ export async function GET(request: Request) {
       );
     }
 
-    // 5. Retrieve classes for eligible cohorts.
-    // Never select or expose the Zoom administrator start_url.
-
-    const {
-      data: classData,
-      error: classError,
-    } = await admin
+    const { data: classData, error: classError } = await admin
       .from("live_classes")
       .select(`
         id,
@@ -233,11 +171,7 @@ export async function GET(request: Request) {
       .in("cohort_id", [...cohortIds])
       .order("scheduled_at", { ascending: true });
 
-    if (classError) {
-      throw new Error(classError.message);
-    }
-
-    // 6. Determine each class status independently.
+    if (classError) throw classError;
 
     const liveClasses = (classData || [])
       .map((item: any) => {
@@ -256,31 +190,21 @@ export async function GET(request: Request) {
           timezone: item.timezone || "Africa/Lagos",
           status: actualStatus,
           live_started_at:
-            actualStatus === "live"
-              ? item.live_started_at
-              : null,
+            actualStatus === "live" ? item.live_started_at : null,
           live_ended_at: item.live_ended_at,
         };
       })
-      // Completed and cancelled classes are not shown here.
       .filter((item: any) =>
         ["scheduled", "live"].includes(item.status)
       )
       .sort((a: any, b: any) => {
-        if (a.status === "live" && b.status !== "live") {
-          return -1;
-        }
-
-        if (b.status === "live" && a.status !== "live") {
-          return 1;
-        }
+        if (a.status === "live" && b.status !== "live") return -1;
+        if (b.status === "live" && a.status !== "live") return 1;
 
         return String(a.scheduled_at || "").localeCompare(
           String(b.scheduled_at || "")
         );
       });
-
-    // 7. Return fresh, uncached data.
 
     return NextResponse.json(
       {

@@ -382,39 +382,113 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   await connection();
+
   try {
+    // 1. Authenticate administrator
     const auth = await authenticateAdmin(request);
-    if (auth.response) return auth.response;
 
+    if (auth.response) {
+      return auth.response;
+    }
+
+    // 2. Read request
     const body = await request.json().catch(() => ({}));
-    const resourceId = String(body.resourceId || "");
-    const classId = String(body.classId || "");
-    if (!isUuid(resourceId) || !isUuid(classId)) return jsonError("A valid class and resource are required.");
 
-    const { data: resource, error: readError } = await auth.admin
-      .from("live_class_resources")
-      .select("id, storage_bucket, storage_path")
-      .eq("id", resourceId)
-      .eq("live_class_id", classId)
-      .maybeSingle();
-    if (readError) throw new Error(readError.message);
-    if (!resource) return jsonError("Resource not found.", 404);
+    const resourceId = String(body.resourceId || "").trim();
+    const classId = String(body.classId || "").trim();
 
-    const { error: storageError } = await auth.admin.storage
-      .from(resource.storage_bucket || BUCKET)
-      .remove([resource.storage_path]);
-    if (storageError) throw new Error(`Stored file could not be deleted: ${storageError.message}`);
+    if (!isUuid(resourceId) || !isUuid(classId)) {
+      return jsonError("A valid class ID and resource ID are required.");
+    }
 
-    const { error: deleteError } = await auth.admin
-      .from("live_class_resources")
-      .delete()
-      .eq("id", resourceId)
-      .eq("live_class_id", classId);
-    if (deleteError) throw new Error(deleteError.message);
+    // 3. Retrieve resource
+    const { data: resource, error: readError } =
+      await auth.admin
+        .from("live_class_resources")
+        .select("id, storage_bucket, storage_path")
+        .eq("id", resourceId)
+        .eq("live_class_id", classId)
+        .maybeSingle();
 
-    return NextResponse.json({ success: true, message: "Class resource and its stored file were deleted." });
+    if (readError) {
+      throw new Error(
+        `Unable to find resource: ${readError.message}`
+      );
+    }
+
+    if (!resource) {
+      return jsonError("Resource not found.", 404);
+    }
+
+    // 4. Delete database record first
+    const { data: deletedResource, error: deleteError } =
+      await auth.admin
+        .from("live_class_resources")
+        .delete()
+        .eq("id", resourceId)
+        .eq("live_class_id", classId)
+        .select("id")
+        .maybeSingle();
+
+    if (deleteError) {
+      throw new Error(
+        `Database deletion failed: ${deleteError.message}`
+      );
+    }
+
+    if (!deletedResource) {
+      return jsonError(
+        "Resource could not be deleted from the database.",
+        404
+      );
+    }
+
+    // 5. Remove physical file from Supabase Storage
+    let storageWarning: string | null = null;
+
+    if (resource.storage_path) {
+      const bucketName = resource.storage_bucket || BUCKET;
+
+      const { error: storageError } =
+        await auth.admin.storage
+          .from(bucketName)
+          .remove([resource.storage_path]);
+
+      if (storageError) {
+        storageWarning =
+          `Database record deleted, but Storage cleanup failed: ${storageError.message}`;
+
+        console.error(
+          "Live class resource Storage cleanup error:",
+          storageError
+        );
+      }
+    }
+
+    // 6. Return success
+    return NextResponse.json({
+      success: true,
+      message: storageWarning
+        ? "Resource deleted from the database. Storage cleanup requires attention."
+        : "Class resource and its stored file were successfully deleted.",
+      storageWarning,
+    });
+
   } catch (error) {
-    console.error("Admin live-class resources DELETE error:", error);
-    return NextResponse.json({ success: false, error: error instanceof Error ? error.message : "Unable to delete resource." }, { status: 500 });
+    console.error(
+      "Admin live-class resources DELETE error:",
+      error
+    );
+
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Unable to delete resource.",
+      },
+      { status: 500 }
+    );
   }
 }

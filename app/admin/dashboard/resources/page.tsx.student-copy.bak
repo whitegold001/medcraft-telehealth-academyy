@@ -1,0 +1,992 @@
+﻿
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { supabase } from "@/lib/supabase/client";
+
+import {
+  Folder,
+  FileText,
+  Download,
+  ChevronRight,
+  Home,
+  Video,
+  Image as ImageIcon,
+  Presentation,
+  File,
+  Loader2,
+  RefreshCw,
+  Search,
+  PlayCircle,
+  AlertCircle,
+  X,
+  CheckCircle2,
+} from "lucide-react";
+
+// --------------------------------------------------
+// TYPES
+// --------------------------------------------------
+
+type ResourceFolder = {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  cohort_id: string | null;
+  created_at?: string;
+};
+
+type ResourceFile = {
+  id: string;
+  name: string;
+  description: string | null;
+  folder_id: string | null;
+  cohort_id: string | null;
+  storage_path: string | null;
+  file_type: string | null;
+  file_size: number;
+  created_at?: string;
+  resource_provider?: string | null;
+  mux_status?: string | null;
+  video_status?: string | null;
+  mux_playback_id?: string | null;
+};
+
+type Enrollment = {
+  cohort_id: string | null;
+  payment_status: string | null;
+  enrollment_status: string | null;
+};
+
+// --------------------------------------------------
+// HELPERS
+// --------------------------------------------------
+
+function normalize(value: unknown): string {
+  return String(value || "").trim().toLowerCase();
+}
+
+function isEligible(
+  paymentStatus: unknown,
+  enrollmentStatus: unknown
+): boolean {
+  return (
+    normalize(paymentStatus) === "paid" &&
+    normalize(enrollmentStatus) === "active"
+  );
+}
+
+function formatSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) {
+    return "Unknown size";
+  }
+
+  if (bytes < 1024) return `${bytes} B`;
+
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+
+  if (bytes < 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function isMuxResource(file: ResourceFile): boolean {
+  return normalize(file.resource_provider) === "mux";
+}
+
+function getVideoStatus(file: ResourceFile): string {
+  return normalize(
+    file.video_status || file.mux_status || "waiting"
+  );
+}
+
+function getFileIcon(type: string | null) {
+  const normalized = normalize(type);
+
+  if (normalized.startsWith("video/")) {
+    return <Video size={23} />;
+  }
+
+  if (normalized.startsWith("image/")) {
+    return <ImageIcon size={23} />;
+  }
+
+  if (
+    normalized.includes("presentation") ||
+    normalized.includes("powerpoint")
+  ) {
+    return <Presentation size={23} />;
+  }
+
+  if (
+    normalized.includes("pdf") ||
+    normalized.includes("word") ||
+    normalized.includes("document")
+  ) {
+    return <FileText size={23} />;
+  }
+
+  return <File size={23} />;
+}
+
+// --------------------------------------------------
+// MAIN COMPONENT
+// --------------------------------------------------
+
+export default function StudentResourcesPage() {
+  const [folders, setFolders] = useState<ResourceFolder[]>([]);
+  const [files, setFiles] = useState<ResourceFile[]>([]);
+
+  const [currentFolder, setCurrentFolder] =
+    useState<string | null>(null);
+
+  const [studentName, setStudentName] = useState("Student");
+
+  const [loading, setLoading] = useState(true);
+  const [downloading, setDownloading] = useState<string | null>(null);
+
+  const [search, setSearch] = useState("");
+
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  // --------------------------------------------------
+  // LOAD RESOURCES
+  // --------------------------------------------------
+
+  const loadResources = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      // 1. Verify student session.
+
+      const {
+        data: authData,
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError || !authData.user) {
+        window.location.href = "/student/login";
+        return;
+      }
+
+      const userId = authData.user.id;
+
+      // 2. Get student profile.
+
+      const {
+        data: profile,
+        error: profileError,
+      } = await supabase
+        .from("profiles")
+        .select(`
+          id,
+          full_name,
+          role,
+          cohort_id,
+          payment_status,
+          enrollment_status
+        `)
+        .eq("id", userId)
+        .single();
+
+      if (profileError) throw profileError;
+
+      if (!profile || normalize(profile.role) !== "student") {
+        throw new Error("Student account access is required.");
+      }
+
+      setStudentName(profile.full_name || "Student");
+
+      // 3. Determine eligible cohorts.
+
+      const eligibleCohorts = new Set<string>();
+
+      if (
+        profile.cohort_id &&
+        isEligible(
+          profile.payment_status,
+          profile.enrollment_status
+        )
+      ) {
+        eligibleCohorts.add(String(profile.cohort_id));
+      }
+
+      const {
+        data: enrollments,
+        error: enrollmentError,
+      } = await supabase
+        .from("course_enrollments")
+        .select(`
+          cohort_id,
+          payment_status,
+          enrollment_status
+        `)
+        .eq("student_id", userId);
+
+      if (enrollmentError) throw enrollmentError;
+
+      ((enrollments || []) as Enrollment[]).forEach(
+        (enrollment) => {
+          if (
+            enrollment.cohort_id &&
+            isEligible(
+              enrollment.payment_status,
+              enrollment.enrollment_status
+            )
+          ) {
+            eligibleCohorts.add(String(enrollment.cohort_id));
+          }
+        }
+      );
+
+      // 4. Load the actual admin-created folders and files.
+
+      const [folderResult, fileResult] = await Promise.all([
+        supabase
+          .from("learning_resource_folders")
+          .select(`
+            id,
+            name,
+            parent_id,
+            cohort_id,
+            created_at
+          `)
+          .order("name", { ascending: true }),
+
+        supabase
+          .from("learning_resource_files")
+          .select(`
+            id,
+            name,
+            description,
+            folder_id,
+            cohort_id,
+            storage_path,
+            file_type,
+            file_size,
+            created_at,
+            resource_provider,
+            mux_status,
+            video_status,
+            mux_playback_id
+          `)
+          .order("created_at", { ascending: false }),
+      ]);
+
+      if (folderResult.error) throw folderResult.error;
+      if (fileResult.error) throw fileResult.error;
+
+      const allFolders = (folderResult.data || []) as ResourceFolder[];
+      const allFiles = (fileResult.data || []) as ResourceFile[];
+
+      // --------------------------------------------------
+      // 5. INHERIT COHORT ACCESS THROUGH THE FOLDER TREE
+      //
+      // A child folder with cohort_id = null inherits the
+      // cohort assignment of its parent.
+      //
+      // This preserves admin-created folder hierarchies.
+      // --------------------------------------------------
+
+      const folderMap = new Map<string, ResourceFolder>();
+
+      allFolders.forEach((folder) => {
+        folderMap.set(folder.id, folder);
+      });
+
+      const cohortCache = new Map<string, string | null>();
+
+      function getEffectiveCohort(
+        folderId: string,
+        visited = new Set<string>()
+      ): string | null {
+        if (cohortCache.has(folderId)) {
+          return cohortCache.get(folderId) ?? null;
+        }
+
+        // Prevent circular folder references.
+        if (visited.has(folderId)) {
+          return null;
+        }
+
+        visited.add(folderId);
+
+        const folder = folderMap.get(folderId);
+
+        if (!folder) return null;
+
+        // An explicitly assigned cohort takes priority.
+        if (folder.cohort_id) {
+          const cohortId = String(folder.cohort_id);
+          cohortCache.set(folderId, cohortId);
+          return cohortId;
+        }
+
+        // Otherwise inherit the parent's cohort.
+        if (folder.parent_id) {
+          const parentCohort = getEffectiveCohort(
+            folder.parent_id,
+            visited
+          );
+
+          cohortCache.set(folderId, parentCohort);
+          return parentCohort;
+        }
+
+        // Root folder without a cohort is global.
+        cohortCache.set(folderId, null);
+        return null;
+      }
+
+      // --------------------------------------------------
+      // 6. DETERMINE WHICH FOLDERS THE STUDENT CAN SEE
+      // --------------------------------------------------
+
+      const availableFolderIds = new Set<string>();
+
+      const availableFolders = allFolders.filter((folder) => {
+        const effectiveCohort = getEffectiveCohort(folder.id);
+
+        // Global folders are available to all students.
+        if (effectiveCohort === null) {
+          availableFolderIds.add(folder.id);
+          return true;
+        }
+
+        // Cohort folders are available only to eligible students.
+        if (eligibleCohorts.has(effectiveCohort)) {
+          availableFolderIds.add(folder.id);
+          return true;
+        }
+
+        return false;
+      });
+
+      // --------------------------------------------------
+      // 7. FILTER FILES
+      // --------------------------------------------------
+
+      const availableFiles = allFiles.filter((file) => {
+        // Files inside folders must belong to an accessible folder.
+        if (file.folder_id) {
+          if (!availableFolderIds.has(file.folder_id)) {
+            return false;
+          }
+
+          const folderCohort = getEffectiveCohort(file.folder_id);
+
+          // An explicit file cohort takes priority.
+          if (file.cohort_id) {
+            return eligibleCohorts.has(String(file.cohort_id));
+          }
+
+          // Otherwise inherit the folder's cohort.
+          return (
+            folderCohort === null ||
+            eligibleCohorts.has(folderCohort)
+          );
+        }
+
+        // Root-level files.
+        return (
+          !file.cohort_id ||
+          eligibleCohorts.has(String(file.cohort_id))
+        );
+      });
+
+      setFolders(availableFolders);
+      setFiles(availableFiles);
+
+      // Keep the student in the current folder if it remains accessible.
+      setCurrentFolder((previous) => {
+        if (
+          previous &&
+          !availableFolderIds.has(previous)
+        ) {
+          return null;
+        }
+
+        return previous;
+      });
+
+    } catch (err: unknown) {
+      console.error("Student resources loading error:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load your learning resources."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadResources();
+  }, [loadResources]);
+
+  // --------------------------------------------------
+  // FOLDER NAVIGATION
+  // --------------------------------------------------
+
+  const visibleFolders = useMemo(
+    () =>
+      folders.filter(
+        (folder) => folder.parent_id === currentFolder
+      ),
+    [folders, currentFolder]
+  );
+
+  const visibleFiles = useMemo(
+    () =>
+      files.filter(
+        (file) => file.folder_id === currentFolder
+      ),
+    [files, currentFolder]
+  );
+
+  const currentFolderData = folders.find(
+    (folder) => folder.id === currentFolder
+  );
+
+  // --------------------------------------------------
+  // BREADCRUMBS
+  // --------------------------------------------------
+
+  const breadcrumbs = useMemo(() => {
+    const result: ResourceFolder[] = [];
+    const visited = new Set<string>();
+
+    let parentId = currentFolder;
+
+    while (parentId && !visited.has(parentId)) {
+      visited.add(parentId);
+
+      const folder = folders.find(
+        (item) => item.id === parentId
+      );
+
+      if (!folder) break;
+
+      result.unshift(folder);
+      parentId = folder.parent_id;
+    }
+
+    return result;
+  }, [folders, currentFolder]);
+
+  // --------------------------------------------------
+  // SEARCH
+  // --------------------------------------------------
+
+  const filteredFolders = useMemo(
+    () =>
+      visibleFolders.filter((folder) =>
+        folder.name.toLowerCase().includes(
+          search.trim().toLowerCase()
+        )
+      ),
+    [visibleFolders, search]
+  );
+
+  const filteredFiles = useMemo(
+    () =>
+      visibleFiles.filter((file) =>
+        file.name.toLowerCase().includes(
+          search.trim().toLowerCase()
+        )
+      ),
+    [visibleFiles, search]
+  );
+
+  // --------------------------------------------------
+  // VIDEO STATUS
+  // --------------------------------------------------
+
+  const videoStatusBadge = (file: ResourceFile) => {
+    if (!isMuxResource(file)) return null;
+
+    const status = getVideoStatus(file);
+
+    const styles: Record<string, string> = {
+      ready: "bg-green-100 text-green-700",
+      processing: "bg-blue-100 text-blue-700",
+      uploading: "bg-blue-100 text-blue-700",
+      preparing: "bg-blue-100 text-blue-700",
+      waiting: "bg-amber-100 text-amber-700",
+      errored: "bg-red-100 text-red-700",
+      cancelled: "bg-gray-100 text-gray-700",
+    };
+
+    const labels: Record<string, string> = {
+      ready: "Ready",
+      processing: "Processing",
+      uploading: "Uploading",
+      preparing: "Preparing",
+      waiting: "Waiting",
+      errored: "Processing failed",
+      cancelled: "Cancelled",
+    };
+
+    return (
+      <span
+        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
+          styles[status] || "bg-gray-100 text-gray-700"
+        }`}
+      >
+        {labels[status] || status}
+      </span>
+    );
+  };
+
+  // --------------------------------------------------
+  // DOWNLOAD DOCUMENT
+  // --------------------------------------------------
+
+  const downloadFile = async (file: ResourceFile) => {
+    try {
+      setError("");
+      setMessage("");
+
+      if (isMuxResource(file)) {
+        throw new Error(
+          "This is a streamed video. It cannot be downloaded as an ordinary document."
+        );
+      }
+
+      if (!file.storage_path) {
+        throw new Error("File storage path is missing.");
+      }
+
+      setDownloading(file.id);
+
+      const {
+        data,
+        error: downloadError,
+      } = await supabase.storage
+        .from("class-resources")
+        .createSignedUrl(
+          file.storage_path,
+          60 * 60,
+          {
+            download: file.name,
+          }
+        );
+
+      if (downloadError || !data?.signedUrl) {
+        throw new Error(
+          downloadError?.message ||
+          "Unable to generate the download link."
+        );
+      }
+
+      window.open(
+        data.signedUrl,
+        "_blank",
+        "noopener,noreferrer"
+      );
+
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to download this resource."
+      );
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  // --------------------------------------------------
+  // LOADING SCREEN
+  // --------------------------------------------------
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[400px] items-center justify-center gap-3">
+        <Loader2
+          className="animate-spin text-blue-700"
+          size={30}
+        />
+
+        <span className="text-slate-600">
+          Loading your learning resources...
+        </span>
+      </div>
+    );
+  }
+
+  // --------------------------------------------------
+  // MAIN INTERFACE
+  // --------------------------------------------------
+
+  return (
+    <main className="min-h-screen bg-slate-50 p-4 md:p-8">
+      <div className="mx-auto max-w-7xl space-y-6">
+
+        {/* HEADER */}
+
+        <header className="rounded-2xl bg-blue-900 p-6 text-white md:p-8">
+          <p className="text-sm text-blue-200">
+            MedCraft Telehealth Academy
+          </p>
+
+          <h1 className="mt-2 text-2xl font-bold md:text-3xl">
+            Learning Resources
+          </h1>
+
+          <p className="mt-2 text-sm text-blue-100">
+            Welcome, {studentName}. Access your course materials,
+            study notes and class recordings here.
+          </p>
+        </header>
+
+        {/* SUCCESS MESSAGE */}
+
+        {message && (
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+            <span className="flex items-center gap-2">
+              <CheckCircle2 size={18} />
+              {message}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setMessage("")}
+              aria-label="Dismiss message"
+            >
+              <X size={17} />
+            </button>
+          </div>
+        )}
+
+        {/* ERROR MESSAGE */}
+
+        {error && (
+          <div
+            role="alert"
+            className="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+          >
+            <span className="flex items-start gap-2">
+              <AlertCircle size={18} className="shrink-0" />
+              {error}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setError("")}
+              aria-label="Dismiss error"
+            >
+              <X size={17} />
+            </button>
+          </div>
+        )}
+
+        {/* BREADCRUMBS AND SEARCH */}
+
+        <div className="flex flex-col gap-3 rounded-xl border bg-white p-4 shadow-sm md:flex-row md:items-center md:justify-between">
+
+          {/* BREADCRUMBS */}
+
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <button
+              type="button"
+              onClick={() => {
+                setCurrentFolder(null);
+                setSearch("");
+                setError("");
+              }}
+              className="flex items-center gap-2 font-semibold text-blue-700 hover:text-blue-900"
+            >
+              <Home size={17} />
+              Resources
+            </button>
+
+            {breadcrumbs.map((folder) => (
+              <span
+                key={folder.id}
+                className="flex items-center gap-2"
+              >
+                <ChevronRight
+                  size={15}
+                  className="text-slate-400"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCurrentFolder(folder.id);
+                    setSearch("");
+                  }}
+                  className={
+                    folder.id === currentFolder
+                      ? "font-semibold text-slate-900"
+                      : "text-slate-500 hover:text-blue-700"
+                  }
+                >
+                  {folder.name}
+                </button>
+              </span>
+            ))}
+          </div>
+
+          {/* SEARCH AND REFRESH */}
+
+          <div className="flex gap-2">
+            <div className="relative flex-1 md:w-64">
+              <Search
+                size={17}
+                className="absolute left-3 top-2.5 text-slate-400"
+              />
+
+              <input
+                type="text"
+                value={search}
+                onChange={(event) =>
+                  setSearch(event.target.value)
+                }
+                placeholder="Search this folder..."
+                className="w-full rounded-lg border py-2 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-blue-600"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void loadResources()}
+              disabled={downloading !== null}
+              title="Refresh resources"
+              aria-label="Refresh resources"
+              className="rounded-lg border p-2 text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+            >
+              <RefreshCw size={19} />
+            </button>
+          </div>
+        </div>
+
+        {/* RESOURCE FOLDER CONTENT */}
+
+        <section className="overflow-hidden rounded-xl border bg-white shadow-sm">
+
+          {/* SECTION HEADER */}
+
+          <div className="border-b px-5 py-4">
+            <h2 className="font-bold text-slate-900">
+              {currentFolderData?.name || "Your Learning Materials"}
+            </h2>
+
+            <p className="mt-1 text-xs text-slate-500">
+              {filteredFolders.length} folders ·{" "}
+              {filteredFiles.length} files
+            </p>
+          </div>
+
+          {/* EMPTY FOLDER */}
+
+          {filteredFolders.length === 0 &&
+          filteredFiles.length === 0 ? (
+
+            <div className="p-12 text-center">
+              <Folder
+                size={48}
+                className="mx-auto text-slate-300"
+              />
+
+              <h3 className="mt-4 font-semibold text-slate-800">
+                {search
+                  ? "No matching resources found"
+                  : "This folder is empty"}
+              </h3>
+
+              <p className="mt-2 text-sm text-slate-500">
+                {search
+                  ? "Try another search term."
+                  : "Your administrator has not shared any materials in this folder yet."}
+              </p>
+
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  className="mt-4 text-sm font-semibold text-blue-700 hover:underline"
+                >
+                  Clear search
+                </button>
+              )}
+
+              {!search && currentFolder && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCurrentFolder(
+                      currentFolderData?.parent_id ?? null
+                    );
+                  }}
+                  className="mt-4 text-sm font-semibold text-blue-700 hover:underline"
+                >
+                  Go back
+                </button>
+              )}
+            </div>
+
+          ) : (
+
+            <div className="divide-y">
+
+              {/* FOLDERS */}
+
+              {filteredFolders.map((folder) => {
+                const childCount = folders.filter(
+                  (item) => item.parent_id === folder.id
+                ).length;
+
+                const fileCount = files.filter(
+                  (item) => item.folder_id === folder.id
+                ).length;
+
+                return (
+                  <button
+                    key={folder.id}
+                    type="button"
+                    onClick={() => {
+                      setCurrentFolder(folder.id);
+                      setSearch("");
+                      setError("");
+                    }}
+                    className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left transition hover:bg-blue-50/50"
+                  >
+                    <span className="flex min-w-0 items-center gap-3">
+                      <Folder
+                        size={29}
+                        className="shrink-0 text-amber-500"
+                      />
+
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold text-slate-800">
+                          {folder.name}
+                        </span>
+
+                        <span className="mt-1 block text-xs text-slate-500">
+                          {childCount} subfolder{childCount !== 1 ? "s" : ""}
+                          {" · "}
+                          {fileCount} file{fileCount !== 1 ? "s" : ""}
+                        </span>
+                      </span>
+                    </span>
+
+                    <ChevronRight
+                      size={20}
+                      className="shrink-0 text-slate-400"
+                    />
+                  </button>
+                );
+              })}
+
+              {/* FILES */}
+
+              {filteredFiles.map((file) => {
+                const muxFile = isMuxResource(file);
+
+                return (
+                  <div
+                    key={file.id}
+                    className="flex flex-col justify-between gap-3 px-4 py-4 transition hover:bg-slate-50 sm:flex-row sm:items-center"
+                  >
+                    {/* FILE INFORMATION */}
+
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        className={
+                          muxFile
+                            ? "shrink-0 text-teal-600"
+                            : "shrink-0 text-blue-700"
+                        }
+                      >
+                        {getFileIcon(file.file_type)}
+                      </span>
+
+                      <div className="min-w-0">
+                        <p className="break-words font-semibold text-slate-800">
+                          {file.name}
+                        </p>
+
+                        <p className="mt-1 text-xs text-slate-500">
+                          {formatSize(Number(file.file_size))}
+                        </p>
+
+                        {file.description && (
+                          <p className="mt-1 text-sm text-slate-500">
+                            {file.description}
+                          </p>
+                        )}
+
+                        {muxFile && (
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            {videoStatusBadge(file)}
+
+                            <span className="text-xs text-slate-400">
+                              Course recording
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* FILE ACTION */}
+
+                    {!muxFile ? (
+                      <button
+                        type="button"
+                        onClick={() => void downloadFile(file)}
+                        disabled={downloading !== null}
+                        className="flex shrink-0 items-center justify-center gap-2 rounded-lg bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {downloading === file.id ? (
+                          <Loader2
+                            size={17}
+                            className="animate-spin"
+                          />
+                        ) : (
+                          <Download size={17} />
+                        )}
+
+                        {downloading === file.id
+                          ? "Preparing..."
+                          : "Download"}
+                      </button>
+                    ) : (
+                      <div className="flex shrink-0 items-center gap-2 text-sm text-teal-700">
+                        <PlayCircle size={19} />
+
+                        {getVideoStatus(file) === "ready"
+                          ? "Video ready"
+                          : "Processing video"}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* FOOTER */}
+
+        <footer className="rounded-lg border bg-white p-4">
+          <p className="text-center text-xs leading-6 text-slate-500">
+            MedCraft Telehealth Academy · Student Learning Centre
+            <br />
+            Your course materials are organised into folders by your administrator.
+          </p>
+        </footer>
+
+      </div>
+    </main>
+  );
+}
