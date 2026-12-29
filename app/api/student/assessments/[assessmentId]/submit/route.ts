@@ -578,7 +578,28 @@ if (saveError) {
 
           certificate = updatedCertificate;
         }
-} catch (issuanceError: unknown) {
+      } catch (issuanceError: unknown) {
+        console.error("AUTOMATIC CERTIFICATE ISSUANCE FAILED:", {
+          error: issuanceError,
+          message:
+            issuanceError instanceof Error
+              ? issuanceError.message
+              : String(issuanceError),
+        });
+
+        if (
+          issuanceError &&
+          typeof issuanceError === "object" &&
+          "message" in issuanceError
+        ) {
+          certificateError = String(
+            (issuanceError as { message: unknown }).message
+          );
+        } else {
+          certificateError = String(issuanceError);
+        }
+      }
+    }
   console.error("AUTOMATIC CERTIFICATE ISSUANCE FAILED:", {
     error: issuanceError,
     message:
